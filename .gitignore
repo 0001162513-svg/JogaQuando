@@ -1,0 +1,16 @@
+# Java / Maven
+**/target/
+*.class
+*.log
+
+# Uploads locais e arquivos de ambiente
+backend/uploads/
+.env
+.env.*
+!.env.example
+
+# IntelliJ / OS
+.idea/
+*.iml
+.DS_Store
+Thumbs.db

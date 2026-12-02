@@ -1,0 +1,33 @@
+services:
+  - type: web
+    name: jogaquando
+    runtime: docker
+    plan: free
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /
+    envVars:
+      - key: DB_URL
+        sync: false
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_POOL_SIZE
+        value: "5"
+      - key: STORAGE_PROVIDER
+        value: supabase
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        value: jogaquando-media
+      - key: JASYPT_PASSWORD
+        sync: false
+      - key: JASYPT_SALT
+        sync: false
+      - key: JASYPT_DATA_PASSWORD
+        sync: false
+      - key: JASYPT_DATA_SALT
+        sync: false
