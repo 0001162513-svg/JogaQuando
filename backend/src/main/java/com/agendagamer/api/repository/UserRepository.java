@@ -1,0 +1,84 @@
+package com.agendagamer.api.repository;
+
+import java.util.List;
+import java.util.Map;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Repository;
+
+@Repository
+public class UserRepository {
+  private final JdbcTemplate db;
+
+  public UserRepository(JdbcTemplate db) { this.db = db; }
+
+  public List<Map<String,Object>> findAll(String table) {
+    return db.queryForList("SELECT * FROM " + table);
+  }
+
+  public Map<String,Object> findById(String table, String idColumn, int id) {
+    return db.queryForList("SELECT * FROM " + table + " WHERE " + idColumn + "=?", id)
+        .stream().findFirst().orElse(null);
+  }
+
+  /** Retorna somente campos públicos do perfil; não seleciona CPF, e-mail ou senha. */
+  public Map<String,Object> findPublicProfile(String table, int id) {
+    String sql = switch (table) {
+      case "Player" -> "SELECT idPlayer AS id,nome,nickName,imagem,dataNascimento,emailVerificado,estado FROM Player WHERE idPlayer=?";
+      case "ResponsavelJogo" -> "SELECT idResponsavelJogo AS id,nome,nickName,imagem,dataNascimento,emailVerificado,estado FROM ResponsavelJogo WHERE idResponsavelJogo=?";
+      case "Administrador" -> "SELECT idAdministrador AS id,nome,nickName,imagem,dataNascimento,emailVerificado,estado FROM Administrador WHERE idAdministrador=?";
+      default -> throw new IllegalArgumentException("Tipo de usuário inválido");
+    };
+    return db.queryForList(sql,id).stream().findFirst().orElse(null);
+  }
+
+  public int countNickname(String table, String nickname) {
+    return db.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE LOWER(nickName)=LOWER(?)", Integer.class, nickname);
+  }
+
+  public void insertPlayer(String nome, String nick, String cpf, String nascimento,
+                           String email, String senha, String chave, String token) {
+    db.update("INSERT INTO Player(nome,nickName,cpf,dataNascimento,email,senha,chaveRecuperacao,token,tokenTipo,tokenValidade,estado) " +
+        "VALUES(?,?,?,?,?,?,?,?,'verificacao',(NOW() + INTERVAL '24 hours'),'ativo')",
+        nome,nick,cpf,nascimento,email,senha,chave,token);
+  }
+
+  public void insertResponsible(String nome, String nick, String distribuidora, String cpf,
+                                String cnpj, String nascimento, String email, String emailEmpresarial,
+                                String senha, String chave, String token) {
+    db.update("INSERT INTO ResponsavelJogo(nome,nickName,distribuidora,cpf,cnpj,dataNascimento,email,emailEmpresarial,senha,chaveRecuperacao,token,tokenTipo,tokenValidade,estado) " +
+        "VALUES(?,?,?,?,?,?,?,?,?,?,?,'verificacao',(NOW() + INTERVAL '24 hours'),'ativo')",
+        nome,nick,emptyToNull(distribuidora),cpf,emptyToNull(cnpj),nascimento,email,
+        emptyToNull(emailEmpresarial),senha,chave,token);
+  }
+
+  public void updatePasswordById(String table, String idColumn, int id, String encrypted) {
+    db.update("UPDATE " + table + " SET senha=? WHERE " + idColumn + "=?", encrypted, id);
+  }
+
+  public int updatePassword(String table, String idColumn, int id, String key, String encrypted) {
+    return db.update("UPDATE " + table + " SET senha=?,token=NULL,tokenTipo=NULL,tokenValidade=NULL WHERE " + idColumn + "=? AND chaveRecuperacao=?",
+        encrypted,id,key);
+  }
+
+  public int verifyEmail(String table, String token) {
+    return db.update("UPDATE " + table + " SET emailVerificado=true,token=NULL,tokenTipo=NULL,tokenValidade=NULL WHERE token=? AND tokenTipo='verificacao' AND tokenValidade>=NOW()", token);
+  }
+
+  public void updateProfile(String table, String idColumn, int id, String nome, String email) {
+    db.update("UPDATE " + table + " SET nome=?,email=? WHERE " + idColumn + "=?", nome,email,id);
+  }
+
+  public int updateImage(String table, String idColumn, int id, String imagePath) {
+    return db.update("UPDATE " + table + " SET imagem=? WHERE " + idColumn + "=?", imagePath, id);
+  }
+
+  public void updatePreferences(String table, String idColumn, int id, Boolean allGames, Boolean app, Boolean email) {
+    db.update("UPDATE " + table + " SET visualizarTodosJogos=COALESCE(?,visualizarTodosJogos), notificacoesApp=COALESCE(?,notificacoesApp), notificacoesEmail=COALESCE(?,notificacoesEmail) WHERE " + idColumn + "=?",allGames,app,email,id);
+  }
+
+  public int markRecoveryKeyDisplayed(String table, String idColumn, int id) {
+    return db.update("UPDATE " + table + " SET chaveRecuperacaoExibida=TRUE WHERE " + idColumn + "=? AND COALESCE(emailVerificado,TRUE)=TRUE AND chaveRecuperacaoExibida=FALSE",id);
+  }
+
+  private static String emptyToNull(String value) { return value == null || value.isBlank() ? null : value; }
+}
