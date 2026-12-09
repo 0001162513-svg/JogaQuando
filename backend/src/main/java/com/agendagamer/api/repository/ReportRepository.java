@@ -3,6 +3,7 @@ package com.agendagamer.api.repository;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -143,7 +144,7 @@ public class ReportRepository {
   public Map<String,Object> findForUpdate(int reportId) {
     return db.query("SELECT * FROM Denuncia WHERE idDenuncia=? FOR UPDATE", rs -> {
       if (!rs.next()) return null;
-      java.util.Map<String,Object> row = new java.util.LinkedHashMap<>();
+      java.util.Map<String,Object> row = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
       for (int i = 1; i <= rs.getMetaData().getColumnCount(); i++) {
         row.put(rs.getMetaData().getColumnLabel(i), rs.getObject(i));
       }
