@@ -106,10 +106,10 @@ public class ProfilePageController {
       String currentEmail = PersonalDataCryptoService.normalizeEmail(personalData.decrypt(value(row.get("email"))));
       if (!normalizedEmail.equals(currentEmail)) {
         String token = UUID.randomUUID().toString();
-        users.updateProfileAndRequireEmailVerification(table, pk, user.id(), nome.trim(),
+        users.updateProfileAndRequireEmailVerification(table, pk, user.id(), normalizedName,
             personalData.encrypt(normalizedEmail), token);
-        sessions.refreshProfile(session, nome.trim(), normalizedEmail);
-        boolean sent = emailJs.sendVerificationEmail(normalizedEmail, nome.trim(), token);
+        sessions.refreshProfile(session, normalizedName, normalizedEmail);
+        boolean sent = emailJs.sendVerificationEmail(normalizedEmail, normalizedName, token);
         if (sent) {
           redirect.addFlashAttribute("mensagem", "E-mail alterado. Enviamos o código de confirmação para o novo endereço.");
         } else {
@@ -120,8 +120,8 @@ public class ProfilePageController {
         }
         return "redirect:/perfil#confirmar-email";
       }
-      users.updateProfile(table, pk, user.id(), nome.trim(), personalData.encrypt(normalizedEmail));
-      sessions.refreshProfile(session, nome.trim(), normalizedEmail);
+      users.updateProfile(table, pk, user.id(), normalizedName, personalData.encrypt(normalizedEmail));
+      sessions.refreshProfile(session, normalizedName, normalizedEmail);
       redirect.addFlashAttribute("mensagem", "Perfil atualizado.");
     } catch (RuntimeException exception) { redirect.addFlashAttribute("erro", message(exception)); }
     return "redirect:/perfil";
