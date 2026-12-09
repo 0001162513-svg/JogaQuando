@@ -45,9 +45,11 @@ public class ModerationPageController {
     for (String category : List.of("players", "responsaveis", "publicacoes", "comentarios", "jogos")) {
       counts.put(category, moderation.list(user, category).size());
     }
-    List<Map<String,Object>> history = moderation.history(user);
+    List<Map<String,Object>> history = moderation.history(user).stream()
+        .map(PageViewSupport::caseInsensitiveCopy).toList();
     counts.put("historico", history.size());
-    List<Map<String,Object>> reportRows = reports.listForAdmin(user);
+    List<Map<String,Object>> reportRows = reports.listForAdmin(user).stream()
+        .map(PageViewSupport::caseInsensitiveCopy).toList();
     counts.put("denuncias", (int) reportRows.stream().filter(row -> "pendente".equals(String.valueOf(row.get("estado")))).count());
     model.addAttribute("contagens", counts);
     if ("historico".equals(tipo)) {
@@ -55,7 +57,8 @@ public class ModerationPageController {
     } else if ("denuncias".equals(tipo)) {
       model.addAttribute("denuncias", reportRows);
     } else {
-      model.addAttribute("registros", moderation.list(user, tipo));
+      model.addAttribute("registros", moderation.list(user, tipo).stream()
+          .map(PageViewSupport::caseInsensitiveCopy).toList());
     }
     return "admin/moderacao";
   }
