@@ -377,7 +377,7 @@ public class CommunityPageController {
     if (target != null && target.matches("/noticias/[0-9]+")) return "redirect:" + target;
     if (target != null) {
       java.util.regex.Matcher matcher = java.util.regex.Pattern
-          .compile("/jogos/([0-9]+)/publicacoes/([0-9]+)(?:\\?autor=(todos|desenvolvedor|player))?").matcher(target);
+          .compile("/jogos/([0-9]+)/publicacoes/([0-9]+)(?:\\?autor=(todos|dev|desenvolvedor|responsavel|player))?").matcher(target);
       if (matcher.matches() && Integer.parseInt(matcher.group(1)) == gameId) return "redirect:" + target;
     }
     return "redirect:/jogos/" + gameId;
@@ -388,7 +388,7 @@ public class CommunityPageController {
     if ("/minhas-publicacoes".equals(target)) return target;
     if (target != null) {
       java.util.regex.Matcher matcher = java.util.regex.Pattern
-          .compile("/jogos/([0-9]+)/publicacoes/" + publicationId + "(?:\\?autor=(todos|desenvolvedor|player))?")
+          .compile("/jogos/([0-9]+)/publicacoes/" + publicationId + "(?:\\?autor=(todos|dev|desenvolvedor|responsavel|player))?")
           .matcher(target);
       if (matcher.matches()) {
         String autor = matcher.group(2) == null ? "todos" : matcher.group(2);
@@ -402,7 +402,7 @@ public class CommunityPageController {
     if (target != null && target.matches("/noticias/[0-9]+")
         && target.equals("/noticias/" + publicationId)) return target;
     if (target != null && target.matches("/jogos/[0-9]+/publicacoes/" + publicationId
-        + "(?:\\?autor=(?:todos|desenvolvedor|player))?")) return target;
+        + "(?:\\?autor=(?:todos|dev|desenvolvedor|responsavel|player))?")) return target;
     if ("/noticias".equals(target) || "/minhas-publicacoes".equals(target)) return target;
     return "/noticias/" + publicationId;
   }
