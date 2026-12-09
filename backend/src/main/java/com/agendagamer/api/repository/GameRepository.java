@@ -139,12 +139,12 @@ public class GameRepository {
     Integer old=db.queryForObject("SELECT COUNT(*) FROM SegueJogo WHERE idPlayer=? AND idJogo=? AND seguida=true",Integer.class,player,game);
     if(value && old!=null && old==0) db.update("UPDATE Jogo SET numeroSeguidores=numeroSeguidores+1 WHERE idJogo=?",game);
     if(!value && old!=null && old>0) db.update("UPDATE Jogo SET numeroSeguidores=GREATEST(0,numeroSeguidores-1) WHERE idJogo=?",game);
-    db.update("INSERT INTO SegueJogo(idPlayer,idJogo,seguida) VALUES(?,?,?) ON DUPLICATE KEY UPDATE seguida=VALUES(seguida)",player,game,value);
+    db.update("INSERT INTO SegueJogo(idPlayer,idJogo,seguida) VALUES(?,?,?) ON CONFLICT (idPlayer,idJogo) DO UPDATE SET seguida=EXCLUDED.seguida",player,game,value);
   }
   @Transactional
   public void react(int player,int game,String reaction) {
     if(reaction==null || reaction.isBlank()) db.update("DELETE FROM CurtidaJogo WHERE idPlayer=? AND idJogo=?",player,game);
-    else db.update("INSERT INTO CurtidaJogo(idPlayer,idJogo,curtida) VALUES(?,?,?) ON DUPLICATE KEY UPDATE curtida=VALUES(curtida)",player,game,reaction);
+    else db.update("INSERT INTO CurtidaJogo(idPlayer,idJogo,curtida) VALUES(?,?,?) ON CONFLICT (idPlayer,idJogo) DO UPDATE SET curtida=EXCLUDED.curtida",player,game,reaction);
     // Mantém os contadores da tabela Jogo iguais à quantidade real de reações.
     db.update("UPDATE Jogo SET curtida=(SELECT COUNT(*) FROM CurtidaJogo WHERE idJogo=? AND curtida='like'), deslike=(SELECT COUNT(*) FROM CurtidaJogo WHERE idJogo=? AND curtida='deslike') WHERE idJogo=?",game,game,game);
   }
@@ -169,7 +169,7 @@ public class GameRepository {
   @Transactional
   public void reactComment(int player,int comment,String reaction) {
     if(reaction==null || reaction.isBlank()) db.update("DELETE FROM CurtidaComentario WHERE idPlayer=? AND idComentario=?",player,comment);
-    else db.update("INSERT INTO CurtidaComentario(idPlayer,idComentario,curtida) VALUES(?,?,?) ON DUPLICATE KEY UPDATE curtida=VALUES(curtida)",player,comment,reaction);
+    else db.update("INSERT INTO CurtidaComentario(idPlayer,idComentario,curtida) VALUES(?,?,?) ON CONFLICT (idPlayer,idComentario) DO UPDATE SET curtida=EXCLUDED.curtida",player,comment,reaction);
     // Mantém os contadores da tabela Comentario iguais à quantidade real de reações.
     db.update("UPDATE Comentario SET curtida=(SELECT COUNT(*) FROM CurtidaComentario WHERE idComentario=? AND curtida='like'), deslike=(SELECT COUNT(*) FROM CurtidaComentario WHERE idComentario=? AND curtida='deslike') WHERE idComentario=?",comment,comment,comment);
   }
@@ -260,10 +260,10 @@ public class GameRepository {
         "=? AND COALESCE(estado,'ativo')='ativo'", Integer.class, publication, ownerId);
     if (owned == null || owned == 0) return 0;
     String authorLabel = "idPlayer".equals(ownerColumn) ? "Player" : "responsável";
-    db.update("UPDATE Comentario SET estado='desativo',dataExclusao=DATE_ADD(CURRENT_DATE, INTERVAL 2 MONTH)," +
+    db.update("UPDATE Comentario SET estado='desativo',dataExclusao=(CURRENT_DATE + INTERVAL '2 months')::date," +
         "justificativa=? WHERE idPublicacao=? AND COALESCE(estado,'ativo')='ativo'",
         "Publicação excluída pelo " + authorLabel, publication);
-    return db.update("UPDATE Publicacao SET estado='desativo',dataExclusao=DATE_ADD(CURRENT_DATE, INTERVAL 2 MONTH)," +
+    return db.update("UPDATE Publicacao SET estado='desativo',dataExclusao=(CURRENT_DATE + INTERVAL '2 months')::date," +
         "justificativa=? WHERE idpublicacao=? AND " + ownerColumn + "=? AND COALESCE(estado,'ativo')='ativo'",
         "Excluída pelo " + authorLabel, publication, ownerId);
   }
@@ -289,15 +289,14 @@ public class GameRepository {
     return db.update("UPDATE Comentario SET conteudo=? WHERE idComentario=? AND idPlayer=? AND COALESCE(estado,'ativo')='ativo'",content,comment,player);
   }
   public int deleteComment(int comment,int player) {
-    return db.update("UPDATE Comentario SET estado='desativo',dataExclusao=DATE_ADD(CURRENT_DATE, INTERVAL 2 MONTH),justificativa='Excluído pelo autor' WHERE idComentario=? AND idPlayer=? AND COALESCE(estado,'ativo')='ativo'",comment,player);
+    return db.update("UPDATE Comentario SET estado='desativo',dataExclusao=(CURRENT_DATE + INTERVAL '2 months')::date,justificativa='Excluído pelo autor' WHERE idComentario=? AND idPlayer=? AND COALESCE(estado,'ativo')='ativo'",comment,player);
   }
   @Transactional
   public int deleteGame(int game,int owner) {
-    db.update("UPDATE Comentario c JOIN Publicacao p ON p.idpublicacao=c.idPublicacao " +
-        "SET c.estado='desativo',c.dataExclusao=DATE_ADD(CURRENT_DATE, INTERVAL 2 MONTH), " +
-        "c.justificativa='Jogo excluído pelo responsável' " +
-        "WHERE p.idJogo=? AND COALESCE(c.estado,'ativo')='ativo'",game);
-    db.update("UPDATE Publicacao SET estado='desativo',dataExclusao=DATE_ADD(CURRENT_DATE, INTERVAL 2 MONTH),justificativa='Jogo excluído pelo responsável' WHERE idJogo=? AND COALESCE(estado,'ativo')='ativo'",game);
-    return db.update("UPDATE Jogo SET estado='desativo',dataExclusao=DATE_ADD(CURRENT_DATE, INTERVAL 2 MONTH),justificativa='Excluído pelo responsável',avisoModeracaoExibido=TRUE WHERE idJogo=? AND idResponsavelJogo=? AND COALESCE(estado,'ativo')='ativo'",game,owner);
+    db.update("UPDATE Comentario c SET estado='desativo',dataExclusao=(CURRENT_DATE + INTERVAL '2 months')::date, " +
+        "justificativa='Jogo excluído pelo responsável' FROM Publicacao p " +
+        "WHERE p.idpublicacao=c.idPublicacao AND p.idJogo=? AND COALESCE(c.estado,'ativo')='ativo'",game);
+    db.update("UPDATE Publicacao SET estado='desativo',dataExclusao=(CURRENT_DATE + INTERVAL '2 months')::date,justificativa='Jogo excluído pelo responsável' WHERE idJogo=? AND COALESCE(estado,'ativo')='ativo'",game);
+    return db.update("UPDATE Jogo SET estado='desativo',dataExclusao=(CURRENT_DATE + INTERVAL '2 months')::date,justificativa='Excluído pelo responsável',avisoModeracaoExibido=TRUE WHERE idJogo=? AND idResponsavelJogo=? AND COALESCE(estado,'ativo')='ativo'",game,owner);
   }
 }
