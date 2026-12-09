@@ -11,14 +11,14 @@
   </div>
 
   <section class="publication-list-section">
-    <nav class="news-author-tabs" role="tablist" aria-label="Filtrar publicações por autor">
-      <a class="news-author-tab" role="tab"
+    <nav class="news-author-tabs" aria-label="Filtrar publicações por autor">
+      <a class="news-author-tab"
          th:classappend="${filtroAutor == 'todos' ? ' active' : ''}"
-         th:attr="aria-selected=${filtroAutor == 'todos'}"
+         th:attr="aria-current=${filtroAutor == 'todos' ? 'page' : null}"
          th:href="@{/noticias(autor='todos', busca=${busca})}">Todos</a>
-      <a class="news-author-tab" role="tab"
+      <a class="news-author-tab"
          th:classappend="${filtroAutor == 'dev' ? ' active' : ''}"
-         th:attr="aria-selected=${filtroAutor == 'dev'}"
+         th:attr="aria-current=${filtroAutor == 'dev' ? 'page' : null}"
          th:href="@{/noticias(autor='dev', busca=${busca})}">Dev</a>
     </nav>
 
