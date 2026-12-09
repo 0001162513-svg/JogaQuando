@@ -124,7 +124,7 @@ public class GameRepository {
   }
   public Map<String,String> gameReactions(int player) {
     Map<String,String> result=new HashMap<>();
-    db.query("SELECT idJogo,curtida FROM CurtidaJogo WHERE idPlayer=?",rs->{result.put(String.valueOf(rs.getInt("idJogo")),rs.getString("curtida"));},player);
+    db.query("SELECT idJogo,curtida FROM CurtidaJogo WHERE idPlayer=?",rs->{result.put(String.valueOf(rs.getInt("idjogo")),rs.getString("curtida"));},player);
     return result;
   }
   public boolean isFollowing(int player,int game) {
