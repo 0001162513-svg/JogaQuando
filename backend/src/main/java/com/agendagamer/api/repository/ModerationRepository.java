@@ -85,7 +85,7 @@ public class ModerationRepository {
 
   private void changeState(String table, String pk, int id, String reason) {
     String noticeField = table.equals("Jogo") ? ",avisoModeracaoExibido=FALSE" : "";
-    db.update("UPDATE " + table + " SET estado='desativo',justificativa=?,dataExclusao=DATE_ADD(CURRENT_DATE, INTERVAL 2 MONTH)" + noticeField + " WHERE " + pk + "=?",
+    db.update("UPDATE " + table + " SET estado='desativo',justificativa=?,dataExclusao=(CURRENT_DATE + INTERVAL '2 months')::date" + noticeField + " WHERE " + pk + "=?",
         reason, id);
   }
 
