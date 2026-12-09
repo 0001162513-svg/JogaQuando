@@ -1,6 +1,5 @@
 package com.agendagamer.api.web;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import jakarta.servlet.http.HttpSession;
@@ -205,7 +204,7 @@ public class CommunityPageController {
             || matches(row.get("autorNome"), search)
             || matches(row.get("autorNickName"), search))
         .map(row -> {
-          Map<String,Object> item = new HashMap<>(row);
+          Map<String,Object> item = PageViewSupport.caseInsensitiveCopy(row);
           item.put("imagemExibicao", PageViewSupport.image(item.get("jogoImagem"), "/assets/icons/game-default.png"));
           item.put("autorImagemExibicao", PageViewSupport.image(item.get("autorImagem"), "/assets/icons/player-default-v2.png"));
           item.put("generoLegivel", PageViewSupport.formatGenres(item.get("genero")));
@@ -237,7 +236,7 @@ public class CommunityPageController {
             .filter(row -> String.valueOf(row.get("idpublicacao")).equals(String.valueOf(id)))
             .findFirst().orElse(null);
         if (rawPublication != null) {
-          rawPublication = new HashMap<>(rawPublication);
+          rawPublication = PageViewSupport.caseInsensitiveCopy(rawPublication);
           Map<String,Object> profile = view.profile(user);
           rawPublication.put("autorTipo", "Player");
           rawPublication.put("autorId", user.id());
@@ -255,7 +254,7 @@ public class CommunityPageController {
           .filter(row -> String.valueOf(row.get("idpublicacao")).equals(String.valueOf(id)))
           .findFirst().orElse(null);
       if (rawPublication != null) {
-        rawPublication = new HashMap<>(rawPublication);
+        rawPublication = PageViewSupport.caseInsensitiveCopy(rawPublication);
         rawPublication.put("autorTipo", "ResponsavelJogo");
         rawPublication.put("autorId", user.id());
         rawPublication.put("autorNome", user.name());
@@ -310,7 +309,7 @@ public class CommunityPageController {
       return "redirect:/jogos/" + jogoId + "?aba=publicacoes";
     }
 
-    Map<String,Object> publication = new HashMap<>(rawPublication);
+    Map<String,Object> publication = PageViewSupport.caseInsensitiveCopy(rawPublication);
     publication.put("jogoNome", game.get("nome"));
     publication.put("jogoImagem", game.get("imagem"));
     publication.put("genero", game.get("genero"));
@@ -324,14 +323,14 @@ public class CommunityPageController {
   private String renderPublicationDetail(Map<String,Object> rawPublication, User user, Model model,
                                          int publicationId, int gameId, String activeMenu,
                                          String backUrl, String returnUrl) {
-    Map<String,Object> publication = new HashMap<>(rawPublication);
+    Map<String,Object> publication = PageViewSupport.caseInsensitiveCopy(rawPublication);
     publication.put("autorImagemExibicao", PageViewSupport.image(publication.get("autorImagem"), "/assets/icons/player-default-v2.png"));
     publication.put("imagemExibicao", PageViewSupport.image(publication.get("jogoImagem"), "/assets/icons/game-default.png"));
     publication.put("generoLegivel", PageViewSupport.formatGenres(publication.get("genero")));
     publication.put("autorTipoLegivel", "ResponsavelJogo".equals(publication.get("autorTipo")) ? "Desenvolvedor" : "Player");
 
     List<Map<String,Object>> comments = games.comments(publicationId, user).stream().map(row -> {
-      Map<String,Object> comment = new HashMap<>(row);
+      Map<String,Object> comment = PageViewSupport.caseInsensitiveCopy(row);
       comment.put("autorImagemExibicao", PageViewSupport.image(comment.get("autorImagem"), "/assets/icons/player-default-v2.png"));
       return comment;
     }).toList();
