@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head><th:block th:replace="~{fragments/layout :: head('JogaQuando | Publicação')}"></th:block></head>
+<body>
+<header th:replace="~{fragments/layout :: header(${usuario}, ${menuAtivo})}"></header>
+<main class="main publication-detail-main">
+  <div th:replace="~{fragments/layout :: messages}"></div>
+  <div class="top publication-detail-top">
+    <div><a class="back-link" th:href="${urlVoltar}" th:text="|← ${rotuloVoltar}|">← Voltar para publicações</a><h1>Publicação</h1></div>
+    <a class="btn" th:href="@{/jogos/{id}(id=${publicacao.idJogo})}">Ver jogo</a>
+  </div>
+
+  <article class="panel publication-detail-card">
+    <div class="publication-detail-author">
+      <span class="avatar avatar-large"><img th:src="${publicacao.autorImagemExibicao}" alt=""></span>
+      <div class="publication-author">
+        <a class="profile-name-link" th:href="@{/perfil/publico/{tipo}/{id}(tipo=${publicacao.autorTipo == 'ResponsavelJogo' ? 'responsavel' : 'player'},id=${publicacao.autorId})}" th:text="${publicacao.autorNome}">Autor</a>
+        <small class="muted" th:text="|@${publicacao.autorNickName} · ${publicacao.autorTipoLegivel}|">@autor</small>
+      </div>
+      <a class="btn" th:if="${podeEditarPublicacao}" th:href="@{/publicacoes/{id}/editar(id=${publicacao.idpublicacao},retorno=${retorno})}">Editar publicação</a>
+      <form th:if="${podeEditarPublicacao}" th:action="@{/publicacoes/{id}/excluir(id=${publicacao.idpublicacao})}"
+            method="post" class="inline-form" data-confirm="A publicação será ocultada imediatamente e removida definitivamente após dois meses. Deseja continuar?">
+        <input type="hidden" name="retorno" th:value="${retorno}">
+        <button class="btn danger" type="submit">Excluir publicação</button>
+      </form>
+      <details class="report-control" th:if="${usuario != null and (usuario.type() == 'Player' or usuario.type() == 'ResponsavelJogo') and !podeEditarPublicacao}">
+        <summary class="btn report-trigger">⚑ Denunciar publicação</summary>
+        <form class="report-panel" th:action="@{/denuncias}" method="post">
+          <input type="hidden" name="tipoAlvo" value="PUBLICACAO">
+          <input type="hidden" name="idAlvo" th:value="${publicacao.idpublicacao}">
+          <input type="hidden" name="retorno" th:value="${retorno}">
+          <label class="field" th:for="|reportPost${publicacao.idpublicacao}|">Por que deseja denunciar esta publicação?</label>
+          <textarea class="form-control input" th:id="|reportPost${publicacao.idpublicacao}|" name="descricao" maxlength="500" rows="3" required placeholder="Descreva o problema encontrado..."></textarea>
+          <button class="btn danger mt-2" type="submit">Enviar denúncia</button>
+        </form>
+      </details>
+    </div>
+
+    <div class="publication-detail-game">
+      <img th:src="${publicacao.imagemExibicao}" alt="" loading="lazy">
+      <div><small class="muted">Publicação sobre</small><a th:href="@{/jogos/{id}(id=${publicacao.idJogo})}" th:text="${publicacao.jogoNome}">Jogo</a><small class="muted" th:text="${publicacao.generoLegivel}">Gêneros</small></div>
+    </div>
+
+    <h2 class="publication-detail-title" th:text="${publicacao.nome}">Título da publicação</h2>
+    <div class="publication-detail-content" th:text="${publicacao.conteudo}">Texto da publicação</div>
+    <div class="attachment-preview publication-detail-attachment" th:if="${publicacao.caminhoArquivo != null and !#strings.isEmpty(publicacao.caminhoArquivo)}">
+      <video class="post-attachment" controls preload="metadata" th:if="${#strings.endsWith(#strings.toLowerCase(publicacao.caminhoArquivo), '.mp4')}" th:src="${publicacao.caminhoArquivo}"></video>
+      <a th:unless="${#strings.endsWith(#strings.toLowerCase(publicacao.caminhoArquivo), '.mp4')}" th:href="${publicacao.caminhoArquivo}" target="_blank" rel="noopener"><img class="post-attachment" th:src="${publicacao.caminhoArquivo}" alt="Imagem anexada à publicação" loading="lazy"></a>
+    </div>
+  </article>
+
+  <section class="panel publication-discussion" id="comentarios">
+    <div class="discussion-heading"><div><h2>Discussão</h2><p class="muted small">Comente, curta ou descurta as respostas da comunidade.</p></div><strong th:text="|${#lists.size(publicacao.comentarios)} comentário(s)|">0 comentários</strong></div>
+
+    <div class="empty discussion-empty" th:if="${#lists.isEmpty(publicacao.comentarios)}">
+      <h3>Ninguém comentou ainda</h3><p>Comece a conversa sobre esta publicação.</p>
+    </div>
+
+    <article class="discussion-comment" th:each="comentario : ${publicacao.comentarios}">
+      <div class="post-head">
+        <span class="avatar"><img th:src="${comentario.autorImagemExibicao}" alt=""></span>
+        <div><a class="profile-name-link" th:href="@{/perfil/publico/player/{id}(id=${comentario.autorId})}" th:text="${comentario.autorNome}">Player</a><div class="muted small" th:text="|@${comentario.autorNickName}|">@player</div></div>
+      </div>
+      <p class="discussion-comment-content" th:text="${comentario.conteudo}">Comentário</p>
+      <details class="report-control report-comment-control" th:if="${usuario != null and (usuario.type() == 'Player' or usuario.type() == 'ResponsavelJogo') and !(usuario.type() == 'Player' and usuario.id() == comentario.autorId)}">
+        <summary class="btn report-trigger">⚑ Denunciar comentário</summary>
+        <form class="report-panel" th:action="@{/denuncias}" method="post">
+          <input type="hidden" name="tipoAlvo" value="COMENTARIO">
+          <input type="hidden" name="idAlvo" th:value="${comentario.idComentario}">
+          <input type="hidden" name="retorno" th:value="${retorno}">
+          <label class="field" th:for="|reportComment${comentario.idComentario}|">Por que deseja denunciar este comentário?</label>
+          <textarea class="form-control input" th:id="|reportComment${comentario.idComentario}|" name="descricao" maxlength="500" rows="2" required placeholder="Descreva o problema encontrado..."></textarea>
+          <button class="btn danger mt-2" type="submit">Enviar denúncia</button>
+        </form>
+      </details>
+      <div class="attachment-preview" th:if="${comentario.caminhoArquivo != null and !#strings.isEmpty(comentario.caminhoArquivo)}">
+        <video class="post-attachment" controls preload="metadata" th:if="${#strings.endsWith(#strings.toLowerCase(comentario.caminhoArquivo), '.mp4')}" th:src="${comentario.caminhoArquivo}"></video>
+        <a th:unless="${#strings.endsWith(#strings.toLowerCase(comentario.caminhoArquivo), '.mp4')}" th:href="${comentario.caminhoArquivo}" target="_blank" rel="noopener"><img class="post-attachment" th:src="${comentario.caminhoArquivo}" alt="Imagem anexada ao comentário" loading="lazy"></a>
+      </div>
+      <div class="acts" th:if="${podeComentar}">
+        <form th:action="@{/comentarios/{id}/reacao(id=${comentario.idComentario})}" method="post" class="inline-form">
+          <input type="hidden" name="jogo" th:value="${publicacao.idJogo}"><input type="hidden" name="retorno" th:value="${retorno}"><input type="hidden" name="curtida" th:value="${comentario.reacaoUsuario == 'like' ? '' : 'like'}">
+          <button class="react" th:classappend="${comentario.reacaoUsuario == 'like' ? ' on' : ''}" type="submit" th:attr="aria-pressed=${comentario.reacaoUsuario == 'like'}">▲ Curtir <span th:text="${comentario.curtida != null ? comentario.curtida : 0}">0</span></button>
+        </form>
+        <form th:action="@{/comentarios/{id}/reacao(id=${comentario.idComentario})}" method="post" class="inline-form">
+          <input type="hidden" name="jogo" th:value="${publicacao.idJogo}"><input type="hidden" name="retorno" th:value="${retorno}"><input type="hidden" name="curtida" th:value="${comentario.reacaoUsuario == 'deslike' ? '' : 'deslike'}">
+          <button class="react" th:classappend="${comentario.reacaoUsuario == 'deslike' ? ' on' : ''}" type="submit" th:attr="aria-pressed=${comentario.reacaoUsuario == 'deslike'}">▼ Descurtir <span th:text="${comentario.deslike != null ? comentario.deslike : 0}">0</span></button>
+        </form>
+      </div>
+      <details class="details-edit discussion-edit" th:if="${usuario != null and usuario.type() == 'Player' and usuario.id() == comentario.autorId}">
+        <summary>Editar ou excluir meu comentário</summary>
+        <form th:action="@{/comentarios/{id}/editar(id=${comentario.idComentario})}" method="post">
+          <input type="hidden" name="jogo" th:value="${publicacao.idJogo}"><input type="hidden" name="retorno" th:value="${retorno}">
+          <textarea class="form-control input mt-2" name="conteudo" maxlength="500" rows="3" required th:text="${comentario.conteudo}"></textarea>
+          <div class="form-actions"><button class="btn primary" type="submit">Salvar comentário</button></div>
+        </form>
+        <form th:action="@{/comentarios/{id}/excluir(id=${comentario.idComentario})}" method="post" class="mt-2" data-confirm="O comentário será ocultado imediatamente e removido definitivamente após dois meses. Deseja continuar?">
+          <input type="hidden" name="jogo" th:value="${publicacao.idJogo}"><input type="hidden" name="retorno" th:value="${retorno}"><button class="btn danger" type="submit">Excluir comentário</button>
+        </form>
+      </details>
+    </article>
+
+    <form th:if="${podeComentar}" th:action="@{/publicacoes/{id}/comentarios(id=${publicacao.idpublicacao})}" method="post" enctype="multipart/form-data" class="discussion-compose">
+      <input type="hidden" name="jogo" th:value="${publicacao.idJogo}"><input type="hidden" name="retorno" th:value="${retorno}">
+      <label class="field" for="novoComentario">Adicionar comentário</label>
+      <textarea class="form-control input" id="novoComentario" name="conteudo" maxlength="500" rows="3" required placeholder="Escreva sua contribuição para a discussão..."></textarea>
+      <label class="field" for="anexoComentario">Imagem ou vídeo (opcional)</label>
+      <input class="form-control input" id="anexoComentario" type="file" name="arquivo" accept=".jpg,.jpeg,.png,.mp4,image/jpeg,image/png,video/mp4">
+      <div class="form-actions"><button class="btn primary" type="submit">Publicar comentário</button></div>
+    </form>
+    <p class="muted small" th:unless="${podeComentar}">Para comentar, é necessário entrar como Player e seguir este jogo.</p>
+  </section>
+</main>
+</body>
+</html>

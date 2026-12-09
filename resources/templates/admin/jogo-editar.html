@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head><th:block th:replace="~{fragments/layout :: head('JogaQuando | Editar jogo')}"></th:block></head>
+<body>
+<header th:replace="~{fragments/layout :: header(${usuario}, 'moderacao')}"></header>
+<main class="main">
+  <div th:replace="~{fragments/layout :: messages}"></div>
+  <section class="panel form-box wide mx-auto">
+    <h1>Editar jogo</h1><p class="muted">Edição administrativa das informações do jogo.</p>
+    <form th:action="@{/administrador/jogos/{id}/editar(id=${jogo.idJogo})}" method="post" enctype="multipart/form-data">
+      <label class="field" for="nome">Nome do jogo</label><input class="form-control input" id="nome" name="nome" maxlength="400" required th:value="${jogo.nome}">
+      <label class="field" for="distribuidora">Distribuidora</label><input class="form-control input" id="distribuidora" name="distribuidora" maxlength="400" th:value="${jogo.distribuidora}">
+      <label class="field" for="dataLancamento">Data prevista</label><input class="form-control input" id="dataLancamento" name="dataLancamento" type="date" required th:value="${jogo.dataLancamentoIso}">
+      <fieldset class="box"><legend class="h6">Gêneros</legend><div class="row row-cols-2 g-2"><div class="col" th:each="genero : ${generos}"><label class="form-check"><input class="form-check-input" type="checkbox" name="genero" th:value="${genero}" th:checked="${jogo.genero != null and #strings.contains(jogo.genero, genero)}"><span class="form-check-label" th:text="${genero}">Gênero</span></label></div></div></fieldset>
+      <label class="field" for="classificacaoAdulta">Classificação</label><select class="form-select input" id="classificacaoAdulta" name="classificacaoAdulta"><option value="14+" th:selected="${jogo.classificacaoAdulta == '14+'}">14+</option><option value="16+" th:selected="${jogo.classificacaoAdulta == '16+'}">16+</option><option value="18+" th:selected="${jogo.classificacaoAdulta == '18+'}">18+</option></select>
+      <label class="field" for="preco">Preço</label><input class="form-control input" id="preco" name="preco" type="number" min="0" step="0.01" th:value="${jogo.preco}">
+      <label class="field" for="descricao">Descrição</label><textarea class="form-control input" id="descricao" name="descricao" rows="4" th:text="${jogo.descricao}"></textarea>
+      <label class="field" for="imagem">Nova imagem (opcional)</label><input class="form-control input" id="imagem" name="imagem" type="file" accept=".jpg,.jpeg,.png,image/jpeg,image/png">
+      <div class="form-actions"><a class="btn" th:href="@{/administrador/moderacao(tipo='jogos')}">Voltar</a><button class="btn primary" type="submit">Salvar alterações</button></div>
+    </form>
+  </section>
+</main>
+</body>
+</html>

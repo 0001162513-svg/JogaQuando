@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head><th:block th:replace="~{fragments/layout :: head('JogaQuando | Detalhes do jogo')}"></th:block></head>
+<body>
+<header th:replace="~{fragments/layout :: header(${usuario}, 'jogos')}"></header>
+<main class="main">
+  <div th:replace="~{fragments/layout :: messages}"></div>
+  <p><a class="link" th:href="@{/jogos}">Voltar para os jogos</a></p>
+  <section class="detail">
+    <div class="poster"><div class="art"><img th:src="${jogo.imagemExibicao}" th:alt="|Capa de ${jogo.nome}|"></div>
+      <form class="follow-flag-form" th:if="${usuario != null and usuario.type() == 'Player'}" th:action="@{/jogos/{id}/seguir(id=${jogo.idJogo})}" method="post"><input type="hidden" name="seguida" th:value="${!seguido}"><button class="mark" th:classappend="${seguido ? ' on' : ''}" type="submit"><span th:text="${seguido ? '✓' : '+'}">+</span><small th:text="${seguido ? 'Seguindo' : 'Seguir'}">Seguir</small></button></form>
+    </div>
+    <div>
+      <div class="d-flex gap-2 align-items-center flex-wrap mb-2"><span class="rating" th:text="${jogo.classificacaoAdulta}">14+</span><span class="muted small" th:text="${jogo.generoLegivel}">Ação</span></div>
+      <h1 th:text="${jogo.nome}">Nome do jogo</h1>
+      <p class="game-owner-line"><strong>Responsável do jogo:</strong>
+        <a class="profile-name-link" th:if="${jogo.idResponsavelJogo != null and jogo.responsavelNome != null}"
+           th:href="@{/perfil/publico/responsavel/{id}(id=${jogo.idResponsavelJogo})}" th:text="${jogo.responsavelNome}">Nome do responsável</a>
+        <span th:unless="${jogo.idResponsavelJogo != null and jogo.responsavelNome != null}" th:text="${jogo.responsavelNome != null ? jogo.responsavelNome : 'Não informado'}">Não informado</span>
+      </p>
+      <p class="game-description" th:text="${jogo.descricao != null and !#strings.isEmpty(jogo.descricao) ? jogo.descricao : 'Sem descrição cadastrada.'}">Descrição do jogo.</p>
+      <div class="numbers">
+        <div><b th:text="${jogo.dataLancamentoLegivel}">05/12/2026</b><span>Data de lançamento</span></div>
+        <div><b th:text="${jogo.precoLegivel}">R$ 29,90</b><span>Preço previsto</span></div>
+        <div><b th:text="${jogo.numeroSeguidores}">0</b><span>Seguidores</span></div>
+      </div>
+      <div class="acts">
+        <form th:if="${usuario != null and usuario.type() == 'Player'}" th:action="@{/jogos/{id}/seguir(id=${jogo.idJogo})}" method="post">
+          <input type="hidden" name="seguida" th:value="${!seguido}">
+          <button class="btn primary" type="submit" th:text="${seguido ? 'Deixar de seguir' : 'Seguir jogo'}">Seguir</button>
+        </form>
+        <form th:if="${usuario != null and usuario.type() == 'Player'}" th:action="@{/jogos/{id}/reacao(id=${jogo.idJogo})}" method="post" class="inline-form">
+          <input type="hidden" name="curtida" th:value="${jogo.reacaoUsuario == 'like' ? '' : 'like'}"><input type="hidden" name="retorno" th:value="|/jogos/${jogo.idJogo}|"><button class="react" th:classappend="${jogo.reacaoUsuario == 'like' ? ' on' : ''}" type="submit">▲ Curtir <span th:text="${jogo.curtida != null ? jogo.curtida : 0}">0</span></button>
+        </form>
+        <form th:if="${usuario != null and usuario.type() == 'Player'}" th:action="@{/jogos/{id}/reacao(id=${jogo.idJogo})}" method="post" class="inline-form">
+          <input type="hidden" name="curtida" th:value="${jogo.reacaoUsuario == 'deslike' ? '' : 'deslike'}"><input type="hidden" name="retorno" th:value="|/jogos/${jogo.idJogo}|"><button class="react" th:classappend="${jogo.reacaoUsuario == 'deslike' ? ' on' : ''}" type="submit">▼ Deslike <span th:text="${jogo.deslike != null ? jogo.deslike : 0}">0</span></button>
+        </form>
+        <form th:if="${usuario != null and usuario.type() == 'Player'}" th:action="@{/perfil/preferencias}" method="post" class="preference-form inline-form">
+          <input type="checkbox" data-pref-toggle hidden th:checked="${notificacoesAtivas}" aria-label="Ativar notificações na plataforma">
+          <input type="hidden" name="notificacoesApp" th:value="${notificacoesAtivas}"><input type="hidden" name="retorno" th:value="|/jogos/${jogo.idJogo}|"><button class="btn" type="button" data-notification-toggle th:classappend="${notificacoesAtivas ? ' on' : ''}" th:attr="aria-pressed=${notificacoesAtivas}" th:text="${notificacoesAtivas ? 'Desativar notificações' : 'Ativar notificações'}">Notificações</button>
+        </form>
+        <a class="btn" th:if="${usuario != null and usuario.type() == 'ResponsavelJogo' and usuario.id() == jogo.idResponsavelJogo}" th:href="@{/responsavel/jogos/{id}/editar(id=${jogo.idJogo})}">Editar jogo</a>
+        <a class="btn" th:if="${usuario != null and usuario.type() == 'Administrador'}" th:href="@{/administrador/jogos/{id}/editar(id=${jogo.idJogo})}">Editar jogo</a>
+      </div>
+      <details class="report-control mt-2" th:if="${usuario != null and (usuario.type() == 'Player' or usuario.type() == 'ResponsavelJogo') and !(usuario.type() == 'ResponsavelJogo' and usuario.id() == jogo.idResponsavelJogo)}">
+        <summary class="btn report-trigger">⚑ Denunciar jogo</summary>
+        <form class="report-panel" th:action="@{/denuncias}" method="post">
+          <input type="hidden" name="tipoAlvo" value="JOGO">
+          <input type="hidden" name="idAlvo" th:value="${jogo.idJogo}">
+          <input type="hidden" name="retorno"
+                 th:value="${aba == 'publicacoes' ? '/jogos/' + jogo.idJogo + '?aba=publicacoes&autor=' + filtroAutor : '/jogos/' + jogo.idJogo + '?aba=' + aba}">
+          <label class="field" th:for="|reportGame${jogo.idJogo}|">Por que deseja denunciar este jogo?</label>
+          <textarea class="form-control input" th:id="|reportGame${jogo.idJogo}|" name="descricao" maxlength="500" rows="3" required placeholder="Descreva o problema encontrado..."></textarea>
+          <button class="btn danger mt-2" type="submit">Enviar denúncia</button>
+        </form>
+      </details>
+      <div class="tabs">
+        <a class="btn" th:classappend="${aba == 'publicacoes' ? ' on' : ''}" th:href="@{/jogos/{id}(id=${jogo.idJogo},aba='publicacoes',autor=${filtroAutor})}">Publicações</a>
+        <a class="btn" th:classappend="${aba == 'seguidores' ? ' on' : ''}" th:href="@{/jogos/{id}(id=${jogo.idJogo},aba='seguidores')}">Seguidores</a>
+        <a class="btn" th:classappend="${aba == 'sobre' ? ' on' : ''}" th:href="@{/jogos/{id}(id=${jogo.idJogo},aba='sobre')}">Sobre</a>
+      </div>
+    </div>
+  </section>
+
+  <section th:if="${aba == 'seguidores'}" class="panel mt-4">
+    <h2>Seguidores</h2>
+    <p class="muted small">Players que acompanham este jogo.</p>
+    <div class="empty" th:if="${#lists.isEmpty(listaSeguidores)}">Este jogo ainda não possui seguidores.</div>
+    <div class="line" th:each="seguidor : ${listaSeguidores}">
+      <span class="avatar"><img th:src="${seguidor.imagemExibicao}" alt=""></span>
+      <div class="grow"><a class="profile-name-link" th:href="@{/perfil/publico/player/{id}(id=${seguidor.idPlayer})}" th:text="|@${seguidor.nickName}|">@nickname</a><div class="muted small">Player</div></div>
+    </div>
+  </section>
+
+  <section th:if="${aba == 'sobre'}" class="panel mt-4">
+    <h2>Sobre o jogo</h2>
+    <p th:text="${jogo.descricao != null and !#strings.isEmpty(jogo.descricao) ? jogo.descricao : 'Sem descrição cadastrada.'}">Descrição</p>
+    <div class="facts"><span>Gêneros: <b th:text="${jogo.generoLegivel}">Ação</b></span><span>Classificação: <b th:text="${jogo.classificacaoAdulta}">14+</b></span><span>Distribuidora: <b th:text="${jogo.distribuidora != null and !#strings.isEmpty(jogo.distribuidora) ? jogo.distribuidora : 'Independente'}">Independente</b></span></div>
+  </section>
+
+  <section th:if="${aba == 'publicacoes'}" class="mt-4">
+    <section class="panel mb-4" th:if="${podePublicar}">
+      <h2>Nova publicação</h2>
+      <p class="muted small">Título de até 300 caracteres, texto de até 500 caracteres e anexo JPG, PNG ou MP4 de até 10 MB.</p>
+      <form th:action="@{/jogos/{id}/publicacoes(id=${jogo.idJogo})}" method="post" enctype="multipart/form-data">
+        <label class="field" for="tituloPublicacao">Título</label>
+        <input class="form-control input" id="tituloPublicacao" name="nome" maxlength="300" required>
+        <label class="field" for="textoPublicacao">Texto</label>
+        <textarea class="form-control input" id="textoPublicacao" name="conteudo" maxlength="500" rows="3" required></textarea>
+        <label class="field" for="arquivoPublicacao">Imagem ou vídeo (opcional)</label>
+        <input class="form-control input" id="arquivoPublicacao" name="arquivo" type="file" accept=".jpg,.jpeg,.png,.mp4,image/jpeg,image/png,video/mp4">
+        <div class="form-actions"><button class="btn primary" type="submit">Publicar</button></div>
+      </form>
+    </section>
+
+    <section class="panel publication-filter-panel">
+      <form class="publication-filter-form" method="get" th:action="@{/jogos/{id}(id=${jogo.idJogo})}">
+        <input type="hidden" name="aba" value="publicacoes">
+        <label class="field" for="filtroAutorJogo">Mostrar publicações de</label>
+        <select class="form-select input" id="filtroAutorJogo" name="autor">
+          <option value="todos" th:selected="${filtroAutor == 'todos'}">Todos</option>
+          <option value="desenvolvedor" th:selected="${filtroAutor == 'desenvolvedor'}">Desenvolvedores</option>
+          <option value="player" th:selected="${filtroAutor == 'player'}">Players</option>
+        </select>
+        <button class="btn primary" type="submit">Filtrar</button>
+      </form>
+    </section>
+
+    <div class="empty mt-3" th:if="${#lists.isEmpty(publicacoes)}">
+      <h2>Nenhuma publicação encontrada</h2>
+      <p th:text="${filtroAutor == 'todos' ? 'Este jogo ainda não possui publicações.' : 'Não há publicações desse tipo para este jogo.'}">As publicações deste jogo aparecerão aqui.</p>
+    </div>
+    <div class="publication-list mt-3" th:if="${!#lists.isEmpty(publicacoes)}">
+      <a class="publication-card-link" th:each="publicacao : ${publicacoes}"
+         th:href="@{/jogos/{gameId}/publicacoes/{publicationId}(gameId=${jogo.idJogo},publicationId=${publicacao.idpublicacao},autor=${filtroAutor})}">
+        <article class="panel publication-card">
+          <div class="publication-card-head">
+            <span class="avatar"><img th:src="${publicacao.autorImagemExibicao}" alt=""></span>
+            <span class="publication-author">
+              <strong th:text="${publicacao.autorNome}">Autor</strong>
+              <small class="muted" th:text="|@${publicacao.autorNickName}|">@usuario</small>
+            </span>
+            <span class="publication-author-type" th:text="${publicacao.autorTipoLegivel}">Desenvolvedor</span>
+          </div>
+          <div class="publication-card-game">
+            <img th:src="${publicacao.imagemExibicao}" alt="" loading="lazy">
+            <span><small class="muted">Publicou em</small><strong th:text="${publicacao.jogoNome}">Jogo</strong></span>
+            <span class="muted small publication-card-genre" th:text="${publicacao.generoLegivel}">Gêneros</span>
+          </div>
+          <h2 th:text="${publicacao.nome}">Título da publicação</h2>
+          <p class="publication-excerpt" th:text="${#strings.abbreviate(publicacao.conteudo, 220)}">Prévia do conteúdo</p>
+          <div class="publication-card-foot">
+            <span class="muted small" th:text="|${publicacao.totalComentarios != null ? publicacao.totalComentarios : 0} comentário(s)|">0 comentários</span>
+            <span class="publication-open">Abrir publicação <span aria-hidden="true">→</span></span>
+          </div>
+        </article>
+      </a>
+    </div>
+  </section>
+</main>
+</body>
+</html>

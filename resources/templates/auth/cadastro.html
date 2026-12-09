@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head><th:block th:replace="~{fragments/layout :: head('JogaQuando | Cadastro')}"></th:block></head>
+<body>
+<div class="access">
+  <section class="promo">
+    <h1>Joga quando?</h1>
+    <p>A agenda de lançamentos que dá espaço aos jogos indie e aos que ficam fora do hype.</p>
+  </section>
+  <section class="form-side">
+    <div class="form-box wide">
+      <div class="brand mb-4"><img th:src="@{/assets/icons/logo-jogaquando.jpg}" alt=""> JogaQuando</div>
+      <h2>Crie sua conta</h2>
+      <div th:replace="~{fragments/layout :: messages}"></div>
+      <form th:action="@{/cadastro}" method="post" data-signup-form th:attr="data-min-birth=${minNascimento},data-max-birth=${maxNascimento}">
+        <label class="field" for="tipo">Tipo de cadastro</label>
+        <select class="form-control input mb-3" id="tipo" name="tipo">
+          <option value="player" th:selected="${tipoCadastro == 'player'}">Player</option>
+          <option value="responsavel" th:selected="${tipoCadastro == 'responsavel'}">Responsável de jogo</option>
+        </select>
+        <div class="row">
+          <div><label class="field" for="nome">Nome completo</label><input class="form-control input" id="nome" name="nome" maxlength="150" autocomplete="name" required></div>
+          <div><label class="field" for="nickName">Nome de usuário</label><input class="form-control input" id="nickName" name="nickName" maxlength="40" autocomplete="nickname" required></div>
+          <div><label class="field" for="email">E-mail</label><input class="form-control input" id="email" name="email" type="email" autocomplete="email" required></div>
+          <div><label class="field" for="dataNascimentoTexto">Data de nascimento</label><input class="form-control input" id="dataNascimentoTexto" type="text" placeholder="dd/mm/aaaa" maxlength="10" inputmode="numeric" autocomplete="bday" required><input type="hidden" id="dataNascimento" name="dataNascimento"></div>
+          <div><label class="field" for="cpf">CPF</label><input class="form-control input" id="cpf" name="cpf" maxlength="14" inputmode="numeric" placeholder="000.000.000-00" autocomplete="off" required></div>
+          <div><label class="field" for="senha">Senha</label><input class="form-control input" id="senha" name="senha" type="password" minlength="8" autocomplete="new-password" required></div>
+          <div><label class="field" for="confirmacaoSenha">Confirmar senha</label><input class="form-control input" id="confirmacaoSenha" name="confirmacaoSenha" type="password" minlength="8" autocomplete="new-password" required></div>
+        </div>
+        <p class="small muted mt-2">A senha precisa ter ao menos 8 caracteres, uma letra maiúscula e um caractere especial.</p>
+        <div class="box" id="responsibleFields" th:hidden="${tipoCadastro != 'responsavel'}">
+          <h3>Dados do responsável de jogo</h3>
+          <p class="small muted">Para cadastro indie, distribuidora, CNPJ e e-mail empresarial são opcionais. Para os demais responsáveis, são obrigatórios.</p>
+          <div class="form-check mb-3">
+            <input class="form-check-input" type="checkbox" value="true" id="souDesenvolvedorIndie" name="souDesenvolvedorIndie" checked>
+            <label class="form-check-label" for="souDesenvolvedorIndie">Sou desenvolvedor indie</label>
+          </div>
+          <div class="row" id="companyFields" hidden>
+            <div><label class="field" for="distribuidora">Distribuidora</label><input class="form-control input" id="distribuidora" name="distribuidora" maxlength="500"></div>
+            <div><label class="field" for="cnpj">CNPJ</label><input class="form-control input" id="cnpj" name="cnpj" maxlength="18" placeholder="00.000.000/0000-00" autocomplete="off"></div>
+            <div><label class="field" for="emailEmpresarial">E-mail empresarial</label><input class="form-control input" id="emailEmpresarial" name="emailEmpresarial" type="email"></div>
+          </div>
+        </div>
+        <div class="form-check mt-3">
+          <input class="form-check-input" type="checkbox" id="termos" name="termos" value="true" required>
+          <label class="form-check-label" for="termos">Li e aceito os Termos de Uso e as regras da comunidade.</label>
+        </div>
+        <button class="btn primary full w-100 mt-4" type="submit">Criar minha conta</button>
+      </form>
+      <p class="mt-3">Já tem conta? <a th:href="@{/login}">Voltar ao login</a></p>
+    </div>
+  </section>
+</div>
+</body>
+</html>
