@@ -79,14 +79,16 @@ public class GamePageController {
     Map<String,Object> rawGame = games.one(id, user);
     Map<String,Object> game = view.prepareGames(List.of(rawGame), user).getFirst();
     boolean followed = user != null && "Player".equals(user.type()) && repository.isFollowing(user.id(), id);
-    String authorFilter = List.of("todos", "desenvolvedor", "player").contains(autor)
-        ? autor : "todos";
+    // Mantém os nomes antigos de filtro aceitos por links já compartilhados.
+    String authorFilter = switch (autor == null ? "todos" : autor.trim().toLowerCase(java.util.Locale.ROOT)) {
+      case "dev", "desenvolvedor", "responsavel" -> "dev";
+      default -> "todos";
+    };
     List<Map<String,Object>> publications = new ArrayList<>();
 
     for (Map<String,Object> row : games.publications(id, user)) {
       String authorType = String.valueOf(row.get("autorTipo"));
-      if ("desenvolvedor".equals(authorFilter) && !"ResponsavelJogo".equals(authorType)) continue;
-      if ("player".equals(authorFilter) && !"Player".equals(authorType)) continue;
+      if ("dev".equals(authorFilter) && !"ResponsavelJogo".equals(authorType)) continue;
       Map<String,Object> publication = PageViewSupport.caseInsensitiveCopy(row);
       publication.put("autorImagemExibicao", PageViewSupport.image(publication.get("autorImagem"), "/assets/icons/player-default-v2.png"));
       publication.put("imagemExibicao", PageViewSupport.image(publication.get("jogoImagem"),

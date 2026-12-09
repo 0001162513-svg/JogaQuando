@@ -93,18 +93,16 @@
       </form>
     </section>
 
-    <section class="panel publication-filter-panel">
-      <form class="publication-filter-form" method="get" th:action="@{/jogos/{id}(id=${jogo.idJogo})}">
-        <input type="hidden" name="aba" value="publicacoes">
-        <label class="field" for="filtroAutorJogo">Mostrar publicações de</label>
-        <select class="form-select input" id="filtroAutorJogo" name="autor">
-          <option value="todos" th:selected="${filtroAutor == 'todos'}">Todos</option>
-          <option value="desenvolvedor" th:selected="${filtroAutor == 'desenvolvedor'}">Desenvolvedores</option>
-          <option value="player" th:selected="${filtroAutor == 'player'}">Players</option>
-        </select>
-        <button class="btn primary" type="submit">Filtrar</button>
-      </form>
-    </section>
+    <nav class="news-author-tabs" aria-label="Filtrar publicações deste jogo por autor">
+      <a class="news-author-tab"
+         th:classappend="${filtroAutor == 'todos' ? ' active' : ''}"
+         th:attr="aria-current=${filtroAutor == 'todos' ? 'page' : null}"
+         th:href="@{/jogos/{id}(id=${jogo.idJogo},aba='publicacoes',autor='todos')}">Todos</a>
+      <a class="news-author-tab"
+         th:classappend="${filtroAutor == 'dev' ? ' active' : ''}"
+         th:attr="aria-current=${filtroAutor == 'dev' ? 'page' : null}"
+         th:href="@{/jogos/{id}(id=${jogo.idJogo},aba='publicacoes',autor='dev')}">Dev</a>
+    </nav>
 
     <div class="empty mt-3" th:if="${#lists.isEmpty(publicacoes)}">
       <h2>Nenhuma publicação encontrada</h2>

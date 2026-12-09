@@ -316,7 +316,10 @@ public class CommunityPageController {
     publication.put("jogoNome", game.get("nome"));
     publication.put("jogoImagem", game.get("imagem"));
     publication.put("genero", game.get("genero"));
-    String authorFilter = List.of("todos", "desenvolvedor", "player").contains(autor) ? autor : "todos";
+    String authorFilter = switch (autor == null ? "todos" : autor.trim().toLowerCase(java.util.Locale.ROOT)) {
+      case "dev", "desenvolvedor", "responsavel" -> "dev";
+      default -> "todos";
+    };
     String returnUrl = "/jogos/" + jogoId + "/publicacoes/" + publicacaoId + "?autor=" + authorFilter;
     String backUrl = "/jogos/" + jogoId + "?aba=publicacoes&autor=" + authorFilter;
     return renderPublicationDetail(publication, user, model, publicacaoId, jogoId,
