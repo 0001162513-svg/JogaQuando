@@ -11,23 +11,27 @@
   </div>
 
   <section class="publication-list-section">
+    <nav class="news-author-tabs" aria-label="Filtrar publicações por autor">
+      <a class="news-author-tab"
+         th:classappend="${filtroAutor == 'todos' ? ' active' : ''}"
+         th:attr="aria-current=${filtroAutor == 'todos' ? 'page' : null}"
+         th:href="@{/noticias(autor='todos', busca=${busca})}">Todos</a>
+      <a class="news-author-tab"
+         th:classappend="${filtroAutor == 'dev' ? ' active' : ''}"
+         th:attr="aria-current=${filtroAutor == 'dev' ? 'page' : null}"
+         th:href="@{/noticias(autor='dev', busca=${busca})}">Dev</a>
+    </nav>
+
     <form class="news-filters panel" th:action="@{/noticias}" method="get">
-      <div class="filter-field">
-        <label class="field" for="filtroAutor">Publicações de</label>
-        <select class="form-select input" id="filtroAutor" name="autor">
-          <option value="todos" th:selected="${filtroAutor == 'todos'}">Todos</option>
-          <option value="responsavel" th:selected="${filtroAutor == 'responsavel'}">Desenvolvedores</option>
-          <option value="player" th:selected="${filtroAutor == 'player'}">Players</option>
-        </select>
-      </div>
+      <input type="hidden" name="autor" th:value="${filtroAutor}">
       <div class="filter-field">
         <label class="field" for="buscaPublicacao">Buscar publicação</label>
         <input class="form-control input" id="buscaPublicacao" name="busca" type="search" maxlength="120"
                placeholder="Título, jogo ou autor" th:value="${busca}">
       </div>
       <div class="filter-actions">
-        <button class="btn primary" type="submit">Filtrar</button>
-        <a class="btn" th:href="@{/noticias}">Limpar</a>
+        <button class="btn primary" type="submit">Buscar</button>
+        <a class="btn" th:href="@{/noticias(autor=${filtroAutor})}">Limpar busca</a>
       </div>
     </form>
 
