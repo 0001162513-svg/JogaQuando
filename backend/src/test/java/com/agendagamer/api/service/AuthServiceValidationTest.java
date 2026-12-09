@@ -3,7 +3,9 @@ package com.agendagamer.api.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -24,20 +26,58 @@ import com.agendagamer.api.security.PersonalDataCryptoService;
 class AuthServiceValidationTest {
   private UserRepository users;
   private AuthService auth;
+  private PasswordCryptoService passwords;
+  private EmailJsService emailJs;
   private List<Map<String,Object>> players;
   private List<Map<String,Object>> responsibles;
 
   @BeforeEach void setUp() {
     users = Mockito.mock(UserRepository.class);
-    PasswordCryptoService passwords = Mockito.mock(PasswordCryptoService.class);
-    PersonalDataCryptoService personalData = new PersonalDataCryptoService(new StandardPBEStringEncryptor());
+    passwords = Mockito.mock(PasswordCryptoService.class);
+    when(passwords.encrypt(anyString())).thenReturn("password-cipher");
+    emailJs = Mockito.mock(EmailJsService.class);
+    StandardPBEStringEncryptor personalEncryptor = new StandardPBEStringEncryptor();
+    personalEncryptor.setPassword("test-only-personal-data-key");
+    personalEncryptor.initialize();
+    PersonalDataCryptoService personalData = new PersonalDataCryptoService(personalEncryptor);
     players = new ArrayList<>();
     responsibles = new ArrayList<>();
     when(users.findAll("Player")).thenAnswer(call -> players);
     when(users.findAll("ResponsavelJogo")).thenAnswer(call -> responsibles);
     when(users.findAll("Administrador")).thenReturn(List.of());
     when(users.countNickname(anyString(), anyString())).thenReturn(0);
-    auth = new AuthService(users, passwords, personalData, new SessionStore());
+    auth = new AuthService(users, passwords, personalData, new SessionStore(), emailJs);
+  }
+
+  @Test void allowsLoginWhenEmailIsPendingSoTheUserCanBrowseThePlatform() {
+    Map<String,Object> pending = new HashMap<>();
+    pending.put("idPlayer", 17);
+    pending.put("email", "pendente@email.com");
+    pending.put("senha", "cipher");
+    pending.put("nickName", "player_pendente");
+    pending.put("nome", "Player Pendente");
+    pending.put("dataNascimento", "2000-01-10");
+    pending.put("estado", "ativo");
+    pending.put("emailVerificado", false);
+    players.add(pending);
+    when(passwords.verify("Player@123", "cipher"))
+        .thenReturn(new PasswordCryptoService.Verification(true, false));
+
+    Map<String,Object> result = auth.login(new AuthDtos.LoginRequest("pendente@email.com", "Player@123"));
+
+    assertEquals("Player", result.get("tipo"));
+    assertEquals(17, ((SessionStore.User) result.get("usuario")).id());
+  }
+
+  @Test void sendsVerificationEmailAfterPlayerRegistration() {
+    when(emailJs.sendVerificationEmail(eq("new.player@email.com"), eq("Ana Beatriz Lima"), anyString()))
+        .thenReturn(true);
+
+    Map<String,String> result = auth.registerPlayer(player("new.player@email.com", "52998224725"));
+
+    assertEquals("true", result.get("emailEnviado"));
+    assertEquals("Cadastro realizado", result.get("mensagem"));
+    verify(emailJs).sendVerificationEmail(eq("new.player@email.com"), eq("Ana Beatriz Lima"), anyString());
   }
 
   @Test void blocksDuplicateEmailAcrossAccounts() {
