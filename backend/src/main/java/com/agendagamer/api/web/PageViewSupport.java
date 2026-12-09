@@ -66,6 +66,14 @@ public class PageViewSupport {
     List<Map<String,Object>> result = new ArrayList<>();
     for (Map<String,Object> original : source) {
       Map<String,Object> game = new HashMap<>(original);
+      // O PostgreSQL converte identificadores não delimitados para minúsculas.
+      // Normaliza os nomes usados pelas telas mesmo quando o driver retorna
+      // as chaves originais em minúsculas, sem alterar qualquer dado do banco.
+      copyIfMissing(game, "idJogo", "idjogo");
+      copyIfMissing(game, "dataLancamento", "datalancamento");
+      copyIfMissing(game, "classificacaoAdulta", "classificacaoadulta");
+      copyIfMissing(game, "idResponsavelJogo", "idresponsaveljogo");
+      if (game.get("classificacaoAdulta") == null) game.put("classificacaoAdulta", "14+");
       game.put("imagemExibicao", image(game.get("imagem"), "/assets/icons/game-default.png"));
       Object launchDate = game.get("dataLancamento");
       if (launchDate instanceof java.sql.Date sqlDate) {
@@ -89,6 +97,12 @@ public class PageViewSupport {
       result.add(game);
     }
     return result;
+  }
+
+  private static void copyIfMissing(Map<String,Object> values, String expectedKey, String databaseKey) {
+    if (values.get(expectedKey) == null && values.get(databaseKey) != null) {
+      values.put(expectedKey, values.get(databaseKey));
+    }
   }
 
   public static String formatDate(Object value) {
