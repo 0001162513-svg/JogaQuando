@@ -191,13 +191,16 @@ public class CommunityPageController {
                      @RequestParam(name = "busca", required = false) String busca,
                      HttpSession session, Model model) {
     User user = sessions.requireRole(session, "Player");
-    String authorFilter = autor != null && List.of("todos", "responsavel", "player").contains(autor) ? autor : "todos";
+    // "responsavel" mantém compatibilidade com links antigos; "player" passa a Todos.
+    String authorFilter = switch (autor == null ? "todos" : autor.trim().toLowerCase()) {
+      case "dev", "responsavel" -> "dev";
+      default -> "todos";
+    };
     String search = busca == null ? "" : busca.trim();
 
     List<Map<String,Object>> posts = games.newsFeed(user).stream()
         .filter(row -> authorFilter.equals("todos")
-            || (authorFilter.equals("responsavel") && "ResponsavelJogo".equals(row.get("autorTipo")))
-            || (authorFilter.equals("player") && "Player".equals(row.get("autorTipo"))))
+            || "ResponsavelJogo".equals(row.get("autorTipo")))
         .filter(row -> search.isBlank()
             || matches(row.get("nome"), search)
             || matches(row.get("jogoNome"), search)
