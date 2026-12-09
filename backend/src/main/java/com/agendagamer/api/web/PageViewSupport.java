@@ -6,11 +6,11 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.TextStyle;
 import java.util.Locale;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import org.springframework.stereotype.Component;
 import com.agendagamer.api.config.SessionStore.User;
 import com.agendagamer.api.repository.GameRepository;
@@ -35,10 +35,11 @@ public class PageViewSupport {
   public Map<String,Object> profile(User user) {
     String table = table(user.type());
     String pk = pk(user.type());
-    Map<String,Object> row = users.findById(table, pk, user.id());
-    if (row == null) return Map.of();
+    Map<String,Object> databaseRow = users.findById(table, pk, user.id());
+    if (databaseRow == null) return Map.of();
 
-    Map<String,Object> data = new HashMap<>(row);
+    Map<String,Object> row = caseInsensitiveCopy(databaseRow);
+    Map<String,Object> data = caseInsensitiveCopy(row);
     data.put("id", user.id());
     data.put("tipo", user.type());
     data.put("email", personalData.decrypt(value(row.get("email"))));
@@ -65,14 +66,7 @@ public class PageViewSupport {
         ? games.gameReactions(user.id()) : Map.of();
     List<Map<String,Object>> result = new ArrayList<>();
     for (Map<String,Object> original : source) {
-      Map<String,Object> game = new HashMap<>(original);
-      // O PostgreSQL converte identificadores não delimitados para minúsculas.
-      // Normaliza os nomes usados pelas telas mesmo quando o driver retorna
-      // as chaves originais em minúsculas, sem alterar qualquer dado do banco.
-      copyIfMissing(game, "idJogo", "idjogo");
-      copyIfMissing(game, "dataLancamento", "datalancamento");
-      copyIfMissing(game, "classificacaoAdulta", "classificacaoadulta");
-      copyIfMissing(game, "idResponsavelJogo", "idresponsaveljogo");
+      Map<String,Object> game = caseInsensitiveCopy(original);
       if (game.get("classificacaoAdulta") == null) game.put("classificacaoAdulta", "14+");
       game.put("imagemExibicao", image(game.get("imagem"), "/assets/icons/game-default.png"));
       Object launchDate = game.get("dataLancamento");
@@ -99,10 +93,15 @@ public class PageViewSupport {
     return result;
   }
 
-  private static void copyIfMissing(Map<String,Object> values, String expectedKey, String databaseKey) {
-    if (values.get(expectedKey) == null && values.get(databaseKey) != null) {
-      values.put(expectedKey, values.get(databaseKey));
-    }
+  /**
+   * Cria uma cópia cujo acesso às chaves não diferencia maiúsculas de minúsculas.
+   * Ex.: numeroSeguidores, numeroseguidores e NUMEROSEGUIDORES acessam o mesmo campo.
+   * Isso corrige diferenças de capitalização do PostgreSQL sem renomear colunas.
+   */
+  public static Map<String,Object> caseInsensitiveCopy(Map<String,?> source) {
+    Map<String,Object> copy = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+    if (source != null) copy.putAll(source);
+    return copy;
   }
 
   public static String formatDate(Object value) {
