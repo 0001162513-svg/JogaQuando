@@ -25,13 +25,16 @@ public class AuthService {
   private final PasswordCryptoService passwords;
   private final PersonalDataCryptoService personalData;
   private final SessionStore sessions;
+  private final EmailJsService emailJs;
 
   public AuthService(UserRepository users, PasswordCryptoService passwords,
-                     PersonalDataCryptoService personalData, SessionStore sessions) {
+                     PersonalDataCryptoService personalData, SessionStore sessions,
+                     EmailJsService emailJs) {
     this.users = users;
     this.passwords = passwords;
     this.personalData = personalData;
     this.sessions = sessions;
+    this.emailJs = emailJs;
   }
 
   public Map<String,Object> login(AuthDtos.LoginRequest request) {
@@ -49,15 +52,11 @@ public class AuthService {
         if (!"ativo".equals(String.valueOf(row.get("estado")))) {
           throw ApiException.forbidden("Usuário desativado");
         }
-        if (row.containsKey("emailVerificado") && !truthy(row.get("emailVerificado"))) {
-          throw ApiException.forbidden("Confirme seu e-mail antes de entrar");
-        }
         PasswordCryptoService.Verification verification = passwords.verify(request.senha(), String.valueOf(row.get("senha")));
         if (!verification.valid()) throw ApiException.unauthorized("E-mail ou senha inválidos");
 
         String idColumn = idColumn(table);
         int id = ((Number) row.get(idColumn)).intValue();
-        if (verification.needsUpgrade()) users.updatePasswordById(table, idColumn, id, passwords.encrypt(request.senha()));
 
         String birthText = personalData.decrypt(string(row.get("dataNascimento")));
         LocalDate birthDate = birthText == null ? null : LocalDate.parse(birthText);
@@ -89,7 +88,9 @@ public class AuthService {
     } catch (DuplicateKeyException ex) {
       throw ApiException.conflict("Este nickname já está em uso. Escolha outro.");
     }
-    return Map.of("mensagem", "Cadastro realizado", "tokenVerificacao", verification);
+    boolean emailSent = emailJs.sendVerificationEmail(email, r.nome().trim(), verification);
+    return Map.of("mensagem", "Cadastro realizado", "tokenVerificacao", verification,
+        "emailEnviado", Boolean.toString(emailSent));
   }
 
   public synchronized Map<String,String> registerResponsible(AuthDtos.ResponsibleRegistration r) {
@@ -126,7 +127,9 @@ public class AuthService {
     } catch (DuplicateKeyException ex) {
       throw ApiException.conflict("Este nickname ou CNPJ já está cadastrado.");
     }
-    return Map.of("mensagem", "Cadastro realizado", "tokenVerificacao", verification);
+    boolean emailSent = emailJs.sendVerificationEmail(email, r.nome().trim(), verification);
+    return Map.of("mensagem", "Cadastro realizado", "tokenVerificacao", verification,
+        "emailEnviado", Boolean.toString(emailSent));
   }
 
   public void reset(AuthDtos.PasswordReset r) {
@@ -155,7 +158,8 @@ public class AuthService {
   }
 
   public void verify(String token) {
-    int changed = users.verifyEmail("Player", token) + users.verifyEmail("ResponsavelJogo", token);
+    int changed = 0;
+    for (String table : USER_TABLES) changed += users.verifyEmail(table, token);
     if (changed == 0) throw new ApiException(HttpStatus.BAD_REQUEST, "Token de verificação inválido ou expirado");
   }
 
@@ -260,10 +264,6 @@ public class AuthService {
 
   private static String string(Object value) { return value == null ? null : value.toString(); }
   private static String key() { return UUID.randomUUID().toString(); }
-  private static boolean truthy(Object value) {
-    return Boolean.TRUE.equals(value) || "1".equals(String.valueOf(value)) || "true".equalsIgnoreCase(String.valueOf(value));
-  }
-
   public static void validateEmail(String email) {
     if (!EmailFormatValidator.isValid(email)) {
       throw ApiException.badRequest("Informe um endereço de e-mail em formato válido, como voce@email.com.");

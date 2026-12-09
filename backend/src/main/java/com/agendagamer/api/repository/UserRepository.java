@@ -20,6 +20,17 @@ public class UserRepository {
         .stream().findFirst().orElse(null);
   }
 
+  /** Consulta o estado da verificação sem expor ou modificar outros dados da conta. */
+  public boolean isEmailVerified(String userType, int id) {
+    String sql = switch (userType) {
+      case "Player" -> "SELECT emailVerificado FROM Player WHERE idPlayer=?";
+      case "ResponsavelJogo" -> "SELECT emailVerificado FROM ResponsavelJogo WHERE idResponsavelJogo=?";
+      case "Administrador" -> "SELECT emailVerificado FROM Administrador WHERE idAdministrador=?";
+      default -> throw new IllegalArgumentException("Tipo de usuário inválido");
+    };
+    return db.query(sql, rs -> rs.next() && rs.getBoolean("emailVerificado"), id);
+  }
+
   /** Retorna somente campos públicos do perfil; não seleciona CPF, e-mail ou senha. */
   public Map<String,Object> findPublicProfile(String table, int id) {
     String sql = switch (table) {
@@ -38,7 +49,7 @@ public class UserRepository {
   public void insertPlayer(String nome, String nick, String cpf, String nascimento,
                            String email, String senha, String chave, String token) {
     db.update("INSERT INTO Player(nome,nickName,cpf,dataNascimento,email,senha,chaveRecuperacao,token,tokenTipo,tokenValidade,estado) " +
-        "VALUES(?,?,?,?,?,?,?,?,'verificacao',(NOW() + INTERVAL '24 hours'),'ativo')",
+        "VALUES(?,?,?,?,?,?,?,?,'verificacao',DATE_ADD(NOW(), INTERVAL 24 HOUR),'ativo')",
         nome,nick,cpf,nascimento,email,senha,chave,token);
   }
 
@@ -46,7 +57,7 @@ public class UserRepository {
                                 String cnpj, String nascimento, String email, String emailEmpresarial,
                                 String senha, String chave, String token) {
     db.update("INSERT INTO ResponsavelJogo(nome,nickName,distribuidora,cpf,cnpj,dataNascimento,email,emailEmpresarial,senha,chaveRecuperacao,token,tokenTipo,tokenValidade,estado) " +
-        "VALUES(?,?,?,?,?,?,?,?,?,?,?,'verificacao',(NOW() + INTERVAL '24 hours'),'ativo')",
+        "VALUES(?,?,?,?,?,?,?,?,?,?,?,'verificacao',DATE_ADD(NOW(), INTERVAL 24 HOUR),'ativo')",
         nome,nick,emptyToNull(distribuidora),cpf,emptyToNull(cnpj),nascimento,email,
         emptyToNull(emailEmpresarial),senha,chave,token);
   }
@@ -66,6 +77,26 @@ public class UserRepository {
 
   public void updateProfile(String table, String idColumn, int id, String nome, String email) {
     db.update("UPDATE " + table + " SET nome=?,email=? WHERE " + idColumn + "=?", nome,email,id);
+  }
+
+  /** Atualiza o e-mail e invalida a confirmação anterior, usando os campos de token já existentes. */
+  public void updateProfileAndRequireEmailVerification(String table, String idColumn, int id,
+                                                       String nome, String encryptedEmail, String token) {
+    db.update("UPDATE " + table + " SET nome=?,email=?,emailVerificado=FALSE,token=?,tokenTipo='verificacao'," +
+        "tokenValidade=DATE_ADD(NOW(), INTERVAL 24 HOUR) WHERE " + idColumn + "=?",
+        nome, encryptedEmail, token, id);
+  }
+
+  public void issueEmailVerification(String table, String idColumn, int id, String token) {
+    db.update("UPDATE " + table + " SET emailVerificado=FALSE,token=?,tokenTipo='verificacao'," +
+        "tokenValidade=DATE_ADD(NOW(), INTERVAL 24 HOUR) WHERE " + idColumn + "=?",
+        token, id);
+  }
+
+  public int verifyEmailForUser(String table, String idColumn, int id, String token) {
+    return db.update("UPDATE " + table + " SET emailVerificado=TRUE,token=NULL,tokenTipo=NULL,tokenValidade=NULL " +
+        "WHERE " + idColumn + "=? AND token=? AND tokenTipo='verificacao' AND tokenValidade>=NOW()",
+        id, token);
   }
 
   public int updateImage(String table, String idColumn, int id, String imagePath) {

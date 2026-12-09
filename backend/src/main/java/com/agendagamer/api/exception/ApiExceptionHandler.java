@@ -10,10 +10,15 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import com.agendagamer.api.controller.AdminController;
+import com.agendagamer.api.controller.AuthController;
+import com.agendagamer.api.controller.GameController;
+import com.agendagamer.api.controller.ProfileController;
+import com.agendagamer.api.controller.ResponsibleController;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
-@RestControllerAdvice
+@RestControllerAdvice(assignableTypes = {AuthController.class, GameController.class, ProfileController.class, AdminController.class, ResponsibleController.class})
 public class ApiExceptionHandler {
   private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
@@ -25,7 +30,7 @@ public class ApiExceptionHandler {
   @ExceptionHandler(DataAccessException.class)
   public ResponseEntity<Map<String,String>> database(DataAccessException exception) {
     log.error("Falha de acesso ao banco de dados durante uma requisição da API", exception);
-    return ResponseEntity.internalServerError().body(Map.of("erro", "Falha ao acessar o banco de dados. Confira se a estrutura do banco corresponde ao schema.sql e consulte o console do back-end."));
+    return ResponseEntity.internalServerError().body(Map.of("erro", "Falha ao acessar o banco de dados. Confira se o banco GSJOGOS foi criado com GSJOGOS-MYSQL.sql e consulte o console do back-end."));
   }
 
   // O navegador pode solicitar favicon e arquivos de diagnóstico do DevTools.

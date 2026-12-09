@@ -16,8 +16,10 @@ import com.agendagamer.api.security.PersonalDataCryptoService;
 import com.agendagamer.api.security.NicknameValidator;
 import com.agendagamer.api.security.EmailFormatValidator;
 import com.agendagamer.api.service.UploadStorageService;
+import com.agendagamer.api.service.EmailJsService;
 import com.agendagamer.api.service.AgePolicy;
 import java.time.LocalDate;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/perfil")
@@ -28,16 +30,18 @@ public class ProfileController {
   private final PasswordCryptoService passwords;
   private final PersonalDataCryptoService personalData;
   private final UploadStorageService uploads;
+  private final EmailJsService emailJs;
 
   public ProfileController(SessionStore sessions, UserRepository users, GameRepository games,
                            PasswordCryptoService passwords, PersonalDataCryptoService personalData,
-                           UploadStorageService uploads) {
+                           UploadStorageService uploads, EmailJsService emailJs) {
     this.sessions = sessions;
     this.users = users;
     this.games = games;
     this.passwords = passwords;
     this.personalData = personalData;
     this.uploads = uploads;
+    this.emailJs = emailJs;
   }
 
   @GetMapping
@@ -53,7 +57,7 @@ public class ProfileController {
     result.put("nome", row.get("nome"));
     result.put("nickName", row.get("nickName"));
     String profileImage = string(row.get("imagem"));
-    if (isDefaultProfileImage(profileImage)) profileImage = "/assets/icons/player-default.jpg";
+    if (isDefaultProfileImage(profileImage)) profileImage = "/assets/icons/player-default-v2.png";
     result.put("imagem", profileImage);
     result.put("email", personalData.decrypt(string(row.get("email"))));
     String birthDate = personalData.decrypt(string(row.get("dataNascimento")));
@@ -64,7 +68,7 @@ public class ProfileController {
     result.put("notificacoesApp", row.get("notificacoesApp"));
     result.put("notificacoesEmail", row.get("notificacoesEmail"));
 
-    boolean verified = truthy(row.get("emailVerificado")) || user.type().equals("Administrador");
+    boolean verified = truthy(row.get("emailVerificado"));
     boolean keyDisplayed = truthy(row.get("chaveRecuperacaoExibida"));
     result.put("emailVerificado", verified);
     result.put("primeiroLogin", verified && !keyDisplayed);
@@ -96,9 +100,9 @@ public class ProfileController {
     result.put("nome",row.get("nome"));
     result.put("nickName",row.get("nickName"));
     String image=string(row.get("imagem"));
-    if(isDefaultProfileImage(image)) image="/assets/icons/player-default.jpg";
+    if(isDefaultProfileImage(image)) image="/assets/icons/player-default-v2.png";
     result.put("imagem",image);
-    result.put("emailVerificado",truthy(row.get("emailVerificado"))||userTable.equals("Administrador"));
+    result.put("emailVerificado",truthy(row.get("emailVerificado")));
     result.put("faixaEtaria",birth==null?"Não informada":AgePolicy.ageBand(birth));
     result.put("jogosSeguidos",userTable.equals("Player")?games.followedGameCount(id):0);
     result.put("jogosCadastrados",userTable.equals("ResponsavelJogo")?games.ownedGameCount(id):0);
@@ -140,11 +144,43 @@ public class ProfileController {
       }
     }
 
+    String currentEmail = PersonalDataCryptoService.normalizeEmail(personalData.decrypt(string(row.get("email"))));
+    if (!email.equals(currentEmail)) {
+      String verificationToken = UUID.randomUUID().toString();
+      users.updateProfileAndRequireEmailVerification(table, pk, user.id(), request.nome().trim(),
+          personalData.encrypt(email), verificationToken);
+      boolean emailSent = emailJs.sendVerificationEmail(email, request.nome().trim(), verificationToken);
+      sessions.removeUser(user.type(), user.id());
+      return Map.of(
+          "mensagem", emailSent
+              ? "E-mail alterado. Enviamos o código de confirmação para o novo endereço."
+              : "E-mail alterado, mas não foi possível enviar a confirmação. Entre novamente e solicite novo envio em Meu perfil.",
+          "emailEnviado", Boolean.toString(emailSent));
+    }
     users.updateProfile(table, pk, user.id(), request.nome().trim(), personalData.encrypt(email));
-    if (verification.needsUpgrade()) users.updatePasswordById(table, pk, user.id(), passwords.encrypt(request.senhaAtual()));
     return Map.of("mensagem", "Perfil atualizado");
   }
 
+
+  @PostMapping("/verificar-email/reenviar")
+  public Map<String,String> resendEmailVerification(@RequestHeader("Authorization") String authorization) {
+    SessionStore.User user = required(authorization);
+    String table = table(user.type()), pk = pk(user.type());
+    Map<String,Object> row = users.findById(table, pk, user.id());
+    if (row == null) throw ApiException.unauthorized("Conta não encontrada");
+    if (truthy(row.get("emailVerificado"))) {
+      return Map.of("mensagem", "Este endereço de e-mail já está confirmado.", "emailEnviado", "true");
+    }
+    String token = UUID.randomUUID().toString();
+    users.issueEmailVerification(table, pk, user.id(), token);
+    String email = PersonalDataCryptoService.normalizeEmail(personalData.decrypt(string(row.get("email"))));
+    boolean sent = emailJs.sendVerificationEmail(email, string(row.get("nome")), token);
+    return Map.of(
+        "mensagem", sent
+            ? "Enviamos um novo código de confirmação para seu e-mail."
+            : "Não foi possível enviar o código neste momento. Tente novamente mais tarde.",
+        "emailEnviado", Boolean.toString(sent));
+  }
 
   @PostMapping(value = "/imagem", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   public Map<String,String> updateProfileImage(
@@ -168,7 +204,6 @@ public class ProfileController {
     try {
       int changed = users.updateImage(userTable, userPk, user.id(), newImage);
       if (changed == 0) throw ApiException.badRequest("Não foi possível atualizar a foto do perfil.");
-      if (verification.needsUpgrade()) users.updatePasswordById(userTable, userPk, user.id(), passwords.encrypt(currentPassword));
     } catch (RuntimeException exception) {
       uploads.delete(newImage);
       throw exception;
@@ -219,8 +254,8 @@ public class ProfileController {
   private static boolean isDefaultProfileImage(String image) {
     if (image == null || image.isBlank()) return true;
     String value = image.trim().toLowerCase();
-    return value.equals("player.png") || value.equals("dev.png") || value.equals("adm.png")
-        || value.equals("/assets/icons/player-default.jpg");
+    String fileName = value.substring(value.lastIndexOf('/') + 1);
+    return fileName.startsWith("player-default") || Set.of("player.png", "dev.png", "adm.png", "default-avatar.png").contains(fileName);
   }
 
   private static String string(Object value) { return value == null ? null : value.toString(); }

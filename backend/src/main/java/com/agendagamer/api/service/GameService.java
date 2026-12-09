@@ -15,17 +15,23 @@ import com.agendagamer.api.config.SessionStore.User;
 import com.agendagamer.api.dto.GameDtos;
 import com.agendagamer.api.exception.ApiException;
 import com.agendagamer.api.repository.GameRepository;
+import com.agendagamer.api.repository.UserRepository;
 import com.agendagamer.api.service.AgePolicy;
 
 @Service
 public class GameService {
   private final GameRepository games;
   private final UploadStorageService uploads;
+  private final UserRepository users;
   private static final Set<String> GENRES = Set.of("Ação", "Romance", "Drama", "Shooter", "Role playing", "Moba", "outro");
   private static final Set<String> POST_FILE_TYPES = Set.of(".jpg", ".jpeg", ".png", ".mp4");
   private static final Set<String> IMAGE_FILE_TYPES = Set.of(".jpg", ".jpeg", ".png");
 
-  public GameService(GameRepository games,UploadStorageService uploads){this.games=games;this.uploads=uploads;}
+  public GameService(GameRepository games, UploadStorageService uploads, UserRepository users) {
+    this.games = games;
+    this.uploads = uploads;
+    this.users = users;
+  }
   public List<Map<String,Object>> all(User user){
     List<Map<String,Object>> result=games.activeGames();
     if(user==null || !user.type().equals("Player")) return result;
@@ -74,8 +80,16 @@ public class GameService {
     return games.newsForPlayer(u.id(),age);
   }
 
-  public void follow(User u,int id,GameDtos.FollowRequest r){player(u);one(id,u);games.follow(u.id(),id,r.seguida());}
-  public void react(User u,int id,String reaction){player(u);if(reaction!=null&&!reaction.isBlank()&&!reaction.equals("like")&&!reaction.equals("deslike"))throw ApiException.badRequest("Reação inválida");one(id,u);games.react(u.id(),id,reaction);}
+  /** Feed da página Notícias, incluindo as publicações do próprio Player. */
+  public List<Map<String,Object>> newsFeed(User u){
+    player(u);
+    int age=u.birthDate()==null?AgePolicy.MIN_AGE:AgePolicy.age(u.birthDate());
+    if (!AgePolicy.isValidAge(age)) throw ApiException.forbidden("Sua idade não permite acessar as notícias.");
+    return games.newsFeedForPlayer(u.id(),age);
+  }
+
+  public void follow(User u,int id,GameDtos.FollowRequest r){player(u);requireVerifiedEmail(u);one(id,u);games.follow(u.id(),id,r.seguida());}
+  public void react(User u,int id,String reaction){player(u);requireVerifiedEmail(u);if(reaction!=null&&!reaction.isBlank()&&!reaction.equals("like")&&!reaction.equals("deslike"))throw ApiException.badRequest("Reação inválida");one(id,u);games.react(u.id(),id,reaction);}
   public List<Map<String,Object>> comments(int publication,User user){
     if(!games.publicationExistsActive(publication)) throw new ApiException(HttpStatus.NOT_FOUND,"Publicação não encontrada");
     requireGameVisibility(user,games.gameForPublication(publication));
@@ -84,6 +98,7 @@ public class GameService {
   }
   public void reactComment(User u,int id,String reaction){
     player(u);
+    requireVerifiedEmail(u);
     if(reaction!=null&&!reaction.isBlank()&&!reaction.equals("like")&&!reaction.equals("deslike"))throw ApiException.badRequest("Reação inválida");
     requireGameVisibility(u,games.gameForComment(id));
     games.reactComment(u.id(),id,reaction);
@@ -161,6 +176,7 @@ public class GameService {
   }
   public void updatePublication(User u,int id,GameDtos.PublicationRequest r){
     if(u==null) throw ApiException.unauthorized("Autenticação obrigatória");
+    requireVerifiedEmail(u);
     if(r==null||r.nome()==null||r.nome().isBlank()||r.conteudo()==null||r.conteudo().isBlank())
       throw ApiException.badRequest("Informe título e texto da publicação.");
     if(r.nome().trim().length()>300||r.conteudo().trim().length()>500)
@@ -181,6 +197,7 @@ public class GameService {
   public void createPublication(User u,int game,String title,String content,MultipartFile file){
     if(title==null||title.isBlank()||content==null||content.isBlank()||title.length()>300||content.length()>500) throw ApiException.badRequest("A publicação precisa ter título (até 300 caracteres) e texto (até 500 caracteres)");
     if(u==null) throw ApiException.forbidden("Autenticação obrigatória");
+    requireVerifiedEmail(u);
     if(u.type().equals("ResponsavelJogo")) {
       if(!games.ownsGame(game,u.id())) throw ApiException.forbidden("Você só pode publicar nos seus próprios jogos");
     } else if(u.type().equals("Player")) {
@@ -199,6 +216,7 @@ public class GameService {
   public void createComment(User u,int publication,GameDtos.CommentRequest r){createComment(u,publication,r==null?null:r.conteudo(),null);}
   public void createComment(User u,int publication,String content,MultipartFile file){
     player(u);
+    requireVerifiedEmail(u);
     if(content==null||content.isBlank()||content.length()>500) throw ApiException.badRequest("Escreva um comentário de até 500 caracteres");
     if(!games.publicationExistsActive(publication)) throw new ApiException(HttpStatus.NOT_FOUND,"Publicação não encontrada ou indisponível");
     requireGameVisibility(u,games.gameForPublication(publication));
@@ -209,6 +227,7 @@ public class GameService {
   }
   public void updateComment(User u,int id,GameDtos.CommentRequest r){
     player(u);
+    requireVerifiedEmail(u);
     String content=r==null?null:r.conteudo();
     if(content==null||content.isBlank()||content.trim().length()>500) throw ApiException.badRequest("O comentário precisa ter entre 1 e 500 caracteres");
     requireGameVisibility(u,games.gameForComment(id));
@@ -216,6 +235,7 @@ public class GameService {
   }
   public void deleteComment(User u,int id){
     player(u);
+    requireVerifiedEmail(u);
     requireGameVisibility(u,games.gameForComment(id));
     if(games.deleteComment(id,u.id())==0)throw new ApiException(HttpStatus.NOT_FOUND,"Comentário não encontrado");
   }
@@ -231,11 +251,24 @@ public class GameService {
     }
   }
   public void deletePublication(User u, int publicationId) {
-    responsible(u);
-    if (games.deletePublication(publicationId, u.id()) == 0) {
+    if (u == null) throw ApiException.unauthorized("Autenticação obrigatória");
+    requireVerifiedEmail(u);
+    String ownerColumn = switch (u.type()) {
+      case "Player" -> "idPlayer";
+      case "ResponsavelJogo" -> "idResponsavelJogo";
+      default -> throw ApiException.forbidden("Somente o autor pode excluir a própria publicação.");
+    };
+    if (games.deletePublication(publicationId, ownerColumn, u.id()) == 0) {
       throw new ApiException(HttpStatus.NOT_FOUND, "Publicação não encontrada na sua conta.");
     }
   }
+  private void requireVerifiedEmail(User user) {
+    if (user == null) throw ApiException.unauthorized("Autenticação obrigatória");
+    if (!users.isEmailVerified(user.type(), user.id())) {
+      throw ApiException.forbidden("Confirme seu e-mail em Meu perfil para seguir jogos, curtir, comentar ou publicar.");
+    }
+  }
+
   private static void player(User u){if(u==null||!u.type().equals("Player"))throw ApiException.forbidden("Ação exclusiva de Player");}
   private static void responsible(User u){if(u==null||!u.type().equals("ResponsavelJogo"))throw ApiException.forbidden("Ação exclusiva de Responsável");}
   private static void administrator(User u){if(u==null||!u.type().equals("Administrador"))throw ApiException.forbidden("Ação exclusiva de Administrador");}

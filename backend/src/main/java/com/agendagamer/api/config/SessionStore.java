@@ -16,6 +16,7 @@ public class SessionStore {
     return token;
   }
   public User find(String token) { return token == null ? null : sessions.get(token); }
+  public void update(String token, User user) { if (token != null && user != null) sessions.replace(token, user); }
   public void remove(String token) { if (token != null) sessions.remove(token); }
   public void removeUser(String type, int id) {
     sessions.entrySet().removeIf(entry -> entry.getValue().type().equals(type) && entry.getValue().id() == id);
