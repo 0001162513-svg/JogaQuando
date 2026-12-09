@@ -1,7 +1,6 @@
 package com.agendagamer.api.web;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import jakarta.servlet.http.HttpSession;
@@ -88,7 +87,7 @@ public class GamePageController {
       String authorType = String.valueOf(row.get("autorTipo"));
       if ("desenvolvedor".equals(authorFilter) && !"ResponsavelJogo".equals(authorType)) continue;
       if ("player".equals(authorFilter) && !"Player".equals(authorType)) continue;
-      Map<String,Object> publication = new HashMap<>(row);
+      Map<String,Object> publication = PageViewSupport.caseInsensitiveCopy(row);
       publication.put("autorImagemExibicao", PageViewSupport.image(publication.get("autorImagem"), "/assets/icons/player-default-v2.png"));
       publication.put("imagemExibicao", PageViewSupport.image(publication.get("jogoImagem"),
           String.valueOf(game.get("imagemExibicao"))));
@@ -108,7 +107,7 @@ public class GamePageController {
     model.addAttribute("filtroAutor", authorFilter);
     model.addAttribute("publicacoes", publications);
     model.addAttribute("listaSeguidores", games.followers(id, user).stream().map(row -> {
-      Map<String,Object> follower = new HashMap<>(row);
+      Map<String,Object> follower = PageViewSupport.caseInsensitiveCopy(row);
       follower.put("imagemExibicao", PageViewSupport.image(row.get("imagem"), "/assets/icons/player-default-v2.png"));
       return follower;
     }).toList());
