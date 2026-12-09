@@ -15,10 +15,10 @@ public class GameRepository {
 
   public List<Map<String,Object>> activeGames() {
     // Consultas de leitura não reescrevem contadores ou outros dados existentes.
-    return db.queryForList("SELECT j.*,j.idjogo AS "idJogo",j.datalancamento AS "dataLancamento",j.classificacaoadulta AS "classificacaoAdulta",j.idresponsaveljogo AS "idResponsavelJogo",r.nome AS "responsavelNome",r.nickname AS "responsavelNickName" FROM Jogo j JOIN ResponsavelJogo r ON r.idresponsaveljogo=j.idresponsaveljogo WHERE COALESCE(j.estado,'ativo')='ativo' AND COALESCE(r.estado,'ativo')='ativo' ORDER BY j.dataLancamento");
+    return db.queryForList("SELECT j.*,j.idjogo AS \"idJogo\",j.datalancamento AS \"dataLancamento\",j.classificacaoadulta AS \"classificacaoAdulta\",j.idresponsaveljogo AS \"idResponsavelJogo\",r.nome AS \"responsavelNome\",r.nickname AS \"responsavelNickName\" FROM Jogo j JOIN ResponsavelJogo r ON r.idresponsaveljogo=j.idresponsaveljogo WHERE COALESCE(j.estado,'ativo')='ativo' AND COALESCE(r.estado,'ativo')='ativo' ORDER BY j.dataLancamento");
   }
   public Map<String,Object> findActive(int id) {
-    return db.queryForList("SELECT j.*,j.idjogo AS "idJogo",j.datalancamento AS "dataLancamento",j.classificacaoadulta AS "classificacaoAdulta",j.idresponsaveljogo AS "idResponsavelJogo",r.nome AS "responsavelNome",r.nickname AS "responsavelNickName" FROM Jogo j JOIN ResponsavelJogo r ON r.idresponsaveljogo=j.idresponsaveljogo WHERE j.idJogo=? AND COALESCE(j.estado,'ativo')='ativo' AND COALESCE(r.estado,'ativo')='ativo'",id).stream().findFirst().orElse(null);
+    return db.queryForList("SELECT j.*,j.idjogo AS \"idJogo\",j.datalancamento AS \"dataLancamento\",j.classificacaoadulta AS \"classificacaoAdulta\",j.idresponsaveljogo AS \"idResponsavelJogo\",r.nome AS \"responsavelNome\",r.nickname AS \"responsavelNickName\" FROM Jogo j JOIN ResponsavelJogo r ON r.idresponsaveljogo=j.idresponsaveljogo WHERE j.idJogo=? AND COALESCE(j.estado,'ativo')='ativo' AND COALESCE(r.estado,'ativo')='ativo'",id).stream().findFirst().orElse(null);
   }
   public List<Map<String,Object>> agenda(int player,LocalDate start,LocalDate end,LocalDate today,int age) {
     return db.queryForList("SELECT j.*,r.nome AS responsavelNome,r.nickName AS responsavelNickName " +
