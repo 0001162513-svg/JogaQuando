@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head><th:block th:replace="~{fragments/layout :: head('JogaQuando | Perfil público')}"></th:block></head>
+<body>
+<header th:replace="~{fragments/layout :: header(${usuario}, '')}"></header>
+<main class="main">
+  <p><a class="link" th:href="${voltarPara}">Voltar</a></p>
+  <div class="split">
+    <section class="panel profile-card">
+      <div class="profile-identity"><span class="avatar lg"><img th:src="${publico.imagem}" alt="Foto do perfil"></span>
+        <div class="profile-copy"><h1 th:text="${publico.nome}">Nome</h1><div class="muted" th:text="|@${publico.nickName} · ${publico.tipo}|">@usuário</div><div class="profile-status"><span class="status" th:text="${publico.emailVerificado ? 'E-mail verificado' : 'E-mail pendente'}">Status</span><span class="rating" th:text="${publico.faixaEtaria}">14+</span></div></div>
+      </div>
+      <div class="numbers"><div th:if="${publico.totalFollows > 0 or publico.tipo == 'Player'}"><b th:text="${publico.totalFollows}">0</b><span>Jogos seguidos</span></div><div th:if="${publico.tipo == 'ResponsavelJogo'}"><b th:text="${publico.totalJogos}">0</b><span>Jogos cadastrados</span></div></div>
+      <details class="report-control mt-3" th:if="${usuario != null and (usuario.type() == 'Player' or usuario.type() == 'ResponsavelJogo') and (publico.tipo == 'Player' or publico.tipo == 'ResponsavelJogo') and !(usuario.type() == publico.tipo and usuario.id() == publico.id)}">
+        <summary class="btn report-trigger" th:text="|⚑ Denunciar ${publico.tipo == 'Player' ? 'Player' : 'Responsável'}|">Denunciar usuário</summary>
+        <form class="report-panel" th:action="@{/denuncias}" method="post">
+          <input type="hidden" name="tipoAlvo" th:value="${publico.tipo == 'Player' ? 'PLAYER' : 'RESPONSAVEL'}">
+          <input type="hidden" name="idAlvo" th:value="${publico.id}">
+          <input type="hidden" name="retorno" th:value="|/perfil/publico/${publico.tipo == 'Player' ? 'player' : 'responsavel'}/${publico.id}|">
+          <label class="field" for="reportProfileDescription">Por que deseja denunciar este perfil?</label>
+          <textarea class="form-control input" id="reportProfileDescription" name="descricao" maxlength="500" rows="3" required placeholder="Descreva o problema encontrado..."></textarea>
+          <button class="btn danger mt-2" type="submit">Enviar denúncia</button>
+        </form>
+      </details>
+    </section>
+    <section class="panel"><h2 th:text="${publico.tipo == 'ResponsavelJogo' ? 'Jogos do responsável' : 'Sobre o perfil'}">Sobre</h2>
+      <div class="empty" th:if="${publico.tipo == 'ResponsavelJogo' and #lists.isEmpty(jogosResponsavel)}">Este responsável ainda não possui jogos ativos.</div>
+      <div class="line" th:each="jogo : ${jogosResponsavel}">
+        <a class="thumb" th:href="@{/jogos/{id}(id=${jogo.idJogo})}"><img th:src="${jogo.imagemExibicao}" th:alt="|Capa de ${jogo.nome}|" class="w-100 h-100" style="object-fit:cover;border-radius:8px"></a>
+        <div class="grow"><a class="title-btn text-decoration-none" th:href="@{/jogos/{id}(id=${jogo.idJogo})}" th:text="${jogo.nome}">Jogo</a><div class="muted small" th:text="${jogo.generoLegivel}">Gêneros</div><div class="muted small" th:text="${jogo.precoLegivel}">Preço</div></div>
+      </div>
+      <p class="muted" th:if="${publico.tipo != 'ResponsavelJogo'}">Perfil público do JogaQuando. Informações pessoais privadas não são exibidas.</p>
+    </section>
+  </div>
+</main>
+</body>
+</html>

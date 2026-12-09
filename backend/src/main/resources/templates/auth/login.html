@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <th:block th:replace="~{fragments/layout :: head('JogaQuando | Entrar')}"></th:block>
+</head>
+<body>
+<div class="access">
+  <section class="promo">
+    <h1>Joga quando?</h1>
+    <p>A agenda de lançamentos que dá espaço aos jogos indie e aos que ficam fora do hype.</p>
+    <div class="next-heading">Lançamentos desta semana</div>
+    <ul class="next">
+      <li class="next-card" th:each="jogo : ${previsaoSemana}">
+        <img th:src="${jogo.imagemExibicao}" th:alt="|Capa de ${jogo.nome}|" class="art">
+        <div><strong th:text="${jogo.nome}">Nome do jogo</strong><small th:text="|${jogo.dataLancamentoLegivel} · ${jogo.classificacaoAdulta} · ${jogo.generoLegivel}|">Data · 14+ · Ação</small></div>
+      </li>
+      <li class="next-empty" th:if="${#lists.isEmpty(previsaoSemana)}">Nenhum lançamento previsto para o restante desta semana.</li>
+    </ul>
+  </section>
+  <section class="form-side">
+    <div class="form-box">
+      <div class="brand mb-4"><img th:src="@{/assets/icons/logo-jogaquando.jpg}" alt="Logomarca JogaQuando"> JogaQuando</div>
+      <h2>Entre na sua agenda</h2>
+      <div th:replace="~{fragments/layout :: messages}"></div>
+      <form th:action="@{/login}" method="post" data-login-form>
+        <label class="field" for="email">E-mail</label>
+        <input class="form-control input" id="email" name="email" type="email" autocomplete="username" placeholder="voce@email.com" required>
+        <label class="field" for="senha">Senha</label>
+        <input class="form-control input" id="senha" name="senha" type="password" autocomplete="current-password" required>
+        <p class="text-end small mt-2"><a th:href="@{/recuperar-senha}">Esqueci minha senha</a></p>
+        <button class="btn primary full w-100" type="submit">Entrar</button>
+      </form>
+      <p class="mt-4">Ainda não tem conta? <a th:href="@{/cadastro}">Criar cadastro</a></p>
+    </div>
+  </section>
+</div>
+</body>
+</html>

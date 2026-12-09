@@ -1,17 +1,16 @@
 spring:
   application:
-    name: agendagamer-backend
+    name: jogaquando
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/postgres}
-    username: ${DB_USERNAME:postgres}
-    password: ${DB_PASSWORD:postgres}
-    driver-class-name: org.postgresql.Driver
+    url: "${DB_URL:jdbc:mysql://localhost:3306/GSJOGOS?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=America/Sao_Paulo&characterEncoding=utf8}"
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
     hikari:
       maximum-pool-size: ${DB_POOL_SIZE:5}
       minimum-idle: 1
       connection-timeout: 30000
       validation-timeout: 5000
-      connection-init-sql: "SET TIME ZONE 'America/Sao_Paulo'"
   sql:
     init:
       mode: never
@@ -34,3 +33,14 @@ jogaquando:
   upload-dir: ${JOGAQUANDO_UPLOAD_DIR:uploads}
   cleanup-cron: ${JOGAQUANDO_CLEANUP_CRON:0 0 3 * * *}
   cleanup-zone: ${JOGAQUANDO_CLEANUP_ZONE:America/Sao_Paulo}
+  emailjs:
+    enabled: ${EMAILJS_ENABLED:false}
+    api-url: ${EMAILJS_API_URL:https://api.emailjs.com/api/v1.0/email/send}
+    public-key: ${EMAILJS_PUBLIC_KEY:}
+    private-key: ${EMAILJS_PRIVATE_KEY:}
+    verification:
+      service-id: ${EMAILJS_VERIFICATION_SERVICE_ID:}
+      template-id: ${EMAILJS_VERIFICATION_TEMPLATE_ID:}
+    recovery:
+      service-id: ${EMAILJS_RECOVERY_SERVICE_ID:}
+      template-id: ${EMAILJS_RECOVERY_TEMPLATE_ID:}
