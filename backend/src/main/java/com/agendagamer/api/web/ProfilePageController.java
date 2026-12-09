@@ -83,13 +83,18 @@ public class ProfilePageController {
       if (nome == null || nome.isBlank() || email == null || email.isBlank() || senhaAtual == null || senhaAtual.isBlank()) {
         throw new IllegalArgumentException("Preencha nome, e-mail e senha atual.");
       }
-      if (!NicknameValidator.isValidFullName(nome)) {
-        throw new IllegalArgumentException("Informe seu nome completo, com nome e sobrenome, usando apenas letras.");
-      }
       String table = PageViewSupport.table(user.type());
       String pk = PageViewSupport.pk(user.type());
       Map<String,Object> row = users.findById(table, pk, user.id());
       if (row == null) throw new IllegalArgumentException("Conta não encontrada.");
+
+      String normalizedName = nome.strip().replaceAll("(?U)\\s+", " ");
+      String savedName = value(row.get("nome"));
+      String normalizedSavedName = savedName == null ? "" : savedName.strip().replaceAll("(?U)\\s+", " ");
+      // Não bloqueia a troca de e-mail por causa de um nome legado que já estava salvo.
+      if (!normalizedName.equals(normalizedSavedName) && !NicknameValidator.isValidFullName(normalizedName)) {
+        throw new IllegalArgumentException("Informe seu nome completo, com nome e sobrenome, usando letras e separadores válidos.");
+      }
       PasswordCryptoService.Verification verification = passwords.verify(senhaAtual, String.valueOf(row.get("senha")));
       if (!verification.valid()) throw new IllegalArgumentException("Senha atual incorreta.");
 
