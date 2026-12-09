@@ -1,6 +1,6 @@
 spring:
   application:
-    name: agendagamer-backend
+    name: jogaquando
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/postgres}
     username: ${DB_USERNAME:postgres}
@@ -34,3 +34,14 @@ jogaquando:
   upload-dir: ${JOGAQUANDO_UPLOAD_DIR:uploads}
   cleanup-cron: ${JOGAQUANDO_CLEANUP_CRON:0 0 3 * * *}
   cleanup-zone: ${JOGAQUANDO_CLEANUP_ZONE:America/Sao_Paulo}
+  emailjs:
+    enabled: ${EMAILJS_ENABLED:false}
+    api-url: ${EMAILJS_API_URL:https://api.emailjs.com/api/v1.0/email/send}
+    public-key: ${EMAILJS_PUBLIC_KEY:}
+    private-key: ${EMAILJS_PRIVATE_KEY:}
+    verification:
+      service-id: ${EMAILJS_VERIFICATION_SERVICE_ID:}
+      template-id: ${EMAILJS_VERIFICATION_TEMPLATE_ID:}
+    recovery:
+      service-id: ${EMAILJS_RECOVERY_SERVICE_ID:}
+      template-id: ${EMAILJS_RECOVERY_TEMPLATE_ID:}

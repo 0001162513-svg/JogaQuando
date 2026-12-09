@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head><th:block th:replace="~{fragments/layout :: head('JogaQuando | Verificar e-mail')}"></th:block></head>
+<body>
+<div class="access">
+  <section class="promo"><h1>Confirme seu e-mail.</h1><p>A confirmação ativa o acesso à sua conta.</p></section>
+  <section class="form-side">
+    <div class="form-box">
+      <div class="brand mb-4"><img th:src="@{/assets/icons/logo-jogaquando.jpg}" alt=""> JogaQuando</div>
+      <h2>Confirme seu e-mail</h2>
+      <div th:replace="~{fragments/layout :: messages}"></div>
+      <p class="muted">Endereço da conta: <strong th:text="${email}">usuario@email.com</strong>.</p>
+      <div th:if="${emailEnviado}" class="panel">
+        <p class="small muted mb-0">Enviamos seu código para o endereço informado. Confira também a pasta de spam, se necessário.</p>
+      </div>
+      <p class="small muted" th:unless="${emailEnviado}">Digite o código de confirmação recebido no seu e-mail.</p>
+      <form th:action="@{/verificar-email}" method="post">
+        <label class="field" for="token">Código de verificação</label>
+        <input class="form-control input" id="token" name="token" autocomplete="one-time-code" required>
+        <button class="btn primary full w-100 mt-3" type="submit">Confirmar e-mail</button>
+      </form>
+      <p class="mt-3"><a th:href="@{/login}">Voltar ao login</a></p>
+    </div>
+  </section>
+</div>
+</body>
+</html>

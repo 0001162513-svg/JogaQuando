@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head><th:block th:replace="~{fragments/layout :: head('JogaQuando | Meus jogos')}"></th:block></head>
+<body>
+<header th:replace="~{fragments/layout :: header(${usuario}, 'meus-jogos')}"></header>
+<main class="main">
+  <div th:replace="~{fragments/layout :: messages}"></div>
+  <div class="top"><div><h1>Meus jogos</h1><p>Cadastre, edite e remova os jogos vinculados à sua conta.</p></div><a class="btn primary" th:href="@{/responsavel/jogos/novo}">Cadastrar jogo</a></div>
+  <div class="numbers"><div><b th:text="${#lists.size(jogos)}">0</b><span>Jogos cadastrados</span></div><div><b th:text="${totalSeguidores}">0</b><span>Seguidores nos jogos</span></div><div><b th:text="${totalPublicacoes}">0</b><span>Publicações</span></div></div>
+  <section class="panel mt-4">
+    <h2>Catálogo do estúdio</h2>
+    <div class="empty" th:if="${#lists.isEmpty(jogos)}"><h3>Nenhum jogo cadastrado</h3><p>Cadastre seu primeiro jogo para divulgá-lo na plataforma.</p><a class="btn primary" th:href="@{/responsavel/jogos/novo}">Cadastrar jogo</a></div>
+    <div class="scroll" th:if="${!#lists.isEmpty(jogos)}"><table class="table align-middle"><thead><tr><th>Jogo</th><th>Lançamento</th><th>Seguidores</th><th>Preço</th><th>Situação</th><th>Ações</th></tr></thead><tbody>
+      <tr th:each="jogo : ${jogos}"><td><strong th:text="${jogo.nome}">Jogo</strong><br><small class="muted" th:text="${jogo.generoLegivel}">Gêneros</small></td><td th:text="${jogo.dataLancamentoLegivel}">Data</td><td th:text="${jogo.numeroSeguidores}">0</td><td th:text="${jogo.precoLegivel}">Preço</td><td><span class="status">Ativo</span></td><td><div class="acts"><a class="btn" th:href="@{/jogos/{id}(id=${jogo.idJogo})}">Ver</a><a class="btn" th:href="@{/responsavel/jogos/{id}/editar(id=${jogo.idJogo})}">Editar</a><form th:action="@{/responsavel/jogos/{id}/excluir(id=${jogo.idJogo})}" method="post" data-confirm="O jogo será ocultado imediatamente e removido definitivamente após dois meses. Deseja continuar?"><button class="btn danger" type="submit">Excluir</button></form></div></td></tr>
+    </tbody></table></div>
+  </section>
+  <section class="panel mt-4" th:if="${!#lists.isEmpty(avisos)}"><h2>Avisos de moderação</h2><article class="box" th:each="aviso : ${avisos}"><strong th:text="${aviso.nome}">Jogo</strong><p th:text="${aviso.justificativa}">Justificativa</p><p class="small muted" th:text="|Exclusão definitiva prevista para ${aviso.dataExclusao}|">Data de exclusão</p><form th:action="@{/responsavel/avisos/{id}/confirmar(id=${aviso.idJogo})}" method="post"><button class="btn primary" type="submit">Entendi</button></form></article></section>
+  <div id="moderationNoticeData" hidden th:if="${!#lists.isEmpty(avisos)}">
+    <span th:each="aviso : ${avisos}" th:attr="data-name=${aviso.nome},data-reason=${aviso.justificativa},data-date=${aviso.dataExclusao}"></span>
+  </div>
+  <form id="acknowledgeAllNotices" th:if="${!#lists.isEmpty(avisos)}" th:action="@{/responsavel/avisos/confirmar}" method="post">
+    <input type="hidden" name="ids" th:each="aviso : ${avisos}" th:value="${aviso.idJogo}">
+  </form>
+</main>
+</body>
+</html>
