@@ -20,7 +20,7 @@ public final class NicknameValidator {
   );
 
   private static final Pattern FULL_NAME_PATTERN = Pattern.compile(
-      "^\\p{L}+(?:[ ' -]\\p{L}+)+$"
+      "^\\p{L}[\\p{L}\\p{M}]*(?:[ '’ʼ.\\-]\\p{L}[\\p{L}\\p{M}]*)+$"
   );
   private static final Pattern NICKNAME_PATTERN = Pattern.compile(
       "^[\\p{L}\\p{N}]+(?:[._-][\\p{L}\\p{N}]+)*$"
@@ -35,13 +35,46 @@ public final class NicknameValidator {
     return !containsBlockedTerm(value);
   }
 
-  /** Exige nome e sobrenome, apenas letras e separadores comuns de nomes. */
+  /**
+   * Exige ao menos duas partes do nome, aceitando acentos, marcas Unicode,
+   * sobrenomes compostos, hífens e apóstrofos usados em nomes reais.
+   */
   public static boolean isValidFullName(String name) {
     if (name == null) return false;
-    String normalizedSpacing = name.trim().replaceAll("\\s+", " ");
+    String normalizedSpacing = name.strip().replaceAll("(?U)\\s+", " ");
     if (normalizedSpacing.length() < 5 || normalizedSpacing.length() > 150) return false;
     if (!FULL_NAME_PATTERN.matcher(normalizedSpacing).matches()) return false;
-    return !containsBlockedTerm(normalizedSpacing);
+    return !containsBlockedNameWord(normalizedSpacing);
+  }
+
+  /**
+   * No nome civil, bloqueia palavras proibidas completas, não qualquer sequência
+   * de letras coincidente dentro de um sobrenome legítimo.
+   */
+  private static boolean containsBlockedNameWord(String input) {
+    String normalized = Normalizer.normalize(input, Normalizer.Form.NFKD)
+        .replaceAll("\\p{M}+", "")
+        .toLowerCase(Locale.ROOT);
+    String[] tokens = normalized.split("[^a-z0-9]+");
+    StringBuilder separatedLetters = new StringBuilder();
+    for (String token : tokens) {
+      if (token.isBlank()) continue;
+      if (token.matches("[a-z]")) {
+        separatedLetters.append(token);
+        continue;
+      }
+      if (isBlockedNameToken(separatedLetters.toString())) return true;
+      separatedLetters.setLength(0);
+      if (isBlockedNameToken(token)) return true;
+    }
+    return isBlockedNameToken(separatedLetters.toString());
+  }
+
+  private static boolean isBlockedNameToken(String token) {
+    if (token == null || token.isBlank()) return false;
+    String normalized = mapLeet(token);
+    String withoutTrailingNumbers = normalized.replaceAll("\\d+$", "");
+    return BLOCKED_WORDS.contains(normalized) || BLOCKED_WORDS.contains(withoutTrailingNumbers);
   }
 
   private static boolean containsBlockedTerm(String input) {

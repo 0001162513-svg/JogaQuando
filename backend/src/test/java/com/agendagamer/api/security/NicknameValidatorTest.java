@@ -34,8 +34,13 @@ class NicknameValidatorTest {
   @Test void validatesFullNameAndRejectsOffensiveTerms() {
     assertTrue(NicknameValidator.isValidFullName("Ana Beatriz Lima"));
     assertTrue(NicknameValidator.isValidFullName("João da Silva"));
+    assertTrue(NicknameValidator.isValidFullName("Maria D'Ávila"));
+    assertTrue(NicknameValidator.isValidFullName("Ana-Maria da Silva"));
+    assertTrue(NicknameValidator.isValidFullName("João da Silva"));
+    assertTrue(NicknameValidator.isValidFullName("  João   da Silva  "));
     assertFalse(NicknameValidator.isValidFullName("Ana"));
     assertFalse(NicknameValidator.isValidFullName("Viado Silva"));
+    assertFalse(NicknameValidator.isValidFullName("Maria Porra"));
     assertFalse(NicknameValidator.isValidFullName("João123 Silva"));
   }
 }

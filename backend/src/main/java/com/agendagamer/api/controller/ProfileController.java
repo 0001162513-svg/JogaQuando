@@ -117,12 +117,17 @@ public class ProfileController {
         request.email().isBlank() || request.senhaAtual() == null || request.senhaAtual().isBlank()) {
       throw ApiException.badRequest("Preencha nome, e-mail e senha atual");
     }
-    if (!NicknameValidator.isValidFullName(request.nome())) {
-      throw ApiException.badRequest("Informe seu nome completo, com nome e sobrenome, usando apenas letras.");
-    }
     String table = table(user.type()), pk = pk(user.type());
     Map<String,Object> row = users.findById(table, pk, user.id());
     if (row == null) throw ApiException.unauthorized("Conta não encontrada");
+
+    String normalizedName = request.nome().strip().replaceAll("(?U)\\s+", " ");
+    String savedName = string(row.get("nome"));
+    String normalizedSavedName = savedName == null ? "" : savedName.strip().replaceAll("(?U)\\s+", " ");
+    // Não bloqueia a troca de e-mail por causa de um nome legado que já estava salvo.
+    if (!normalizedName.equals(normalizedSavedName) && !NicknameValidator.isValidFullName(normalizedName)) {
+      throw ApiException.badRequest("Informe seu nome completo, com nome e sobrenome, usando letras e separadores válidos.");
+    }
     PasswordCryptoService.Verification verification = passwords.verify(request.senhaAtual(), String.valueOf(row.get("senha")));
     if (!verification.valid()) throw ApiException.unauthorized("Senha atual incorreta");
 
@@ -147,9 +152,9 @@ public class ProfileController {
     String currentEmail = PersonalDataCryptoService.normalizeEmail(personalData.decrypt(string(row.get("email"))));
     if (!email.equals(currentEmail)) {
       String verificationToken = UUID.randomUUID().toString();
-      users.updateProfileAndRequireEmailVerification(table, pk, user.id(), request.nome().trim(),
+      users.updateProfileAndRequireEmailVerification(table, pk, user.id(), normalizedName,
           personalData.encrypt(email), verificationToken);
-      boolean emailSent = emailJs.sendVerificationEmail(email, request.nome().trim(), verificationToken);
+      boolean emailSent = emailJs.sendVerificationEmail(email, normalizedName, verificationToken);
       sessions.removeUser(user.type(), user.id());
       return Map.of(
           "mensagem", emailSent
@@ -157,7 +162,7 @@ public class ProfileController {
               : "E-mail alterado, mas não foi possível enviar a confirmação. Entre novamente e solicite novo envio em Meu perfil.",
           "emailEnviado", Boolean.toString(emailSent));
     }
-    users.updateProfile(table, pk, user.id(), request.nome().trim(), personalData.encrypt(email));
+    users.updateProfile(table, pk, user.id(), normalizedName, personalData.encrypt(email));
     return Map.of("mensagem", "Perfil atualizado");
   }
 

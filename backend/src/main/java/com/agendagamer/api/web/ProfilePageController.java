@@ -83,13 +83,18 @@ public class ProfilePageController {
       if (nome == null || nome.isBlank() || email == null || email.isBlank() || senhaAtual == null || senhaAtual.isBlank()) {
         throw new IllegalArgumentException("Preencha nome, e-mail e senha atual.");
       }
-      if (!NicknameValidator.isValidFullName(nome)) {
-        throw new IllegalArgumentException("Informe seu nome completo, com nome e sobrenome, usando apenas letras.");
-      }
       String table = PageViewSupport.table(user.type());
       String pk = PageViewSupport.pk(user.type());
       Map<String,Object> row = users.findById(table, pk, user.id());
       if (row == null) throw new IllegalArgumentException("Conta não encontrada.");
+
+      String normalizedName = nome.strip().replaceAll("(?U)\\s+", " ");
+      String savedName = value(row.get("nome"));
+      String normalizedSavedName = savedName == null ? "" : savedName.strip().replaceAll("(?U)\\s+", " ");
+      // Não bloqueia a troca de e-mail por causa de um nome legado que já estava salvo.
+      if (!normalizedName.equals(normalizedSavedName) && !NicknameValidator.isValidFullName(normalizedName)) {
+        throw new IllegalArgumentException("Informe seu nome completo, com nome e sobrenome, usando letras e separadores válidos.");
+      }
       PasswordCryptoService.Verification verification = passwords.verify(senhaAtual, String.valueOf(row.get("senha")));
       if (!verification.valid()) throw new IllegalArgumentException("Senha atual incorreta.");
 
@@ -101,10 +106,10 @@ public class ProfilePageController {
       String currentEmail = PersonalDataCryptoService.normalizeEmail(personalData.decrypt(value(row.get("email"))));
       if (!normalizedEmail.equals(currentEmail)) {
         String token = UUID.randomUUID().toString();
-        users.updateProfileAndRequireEmailVerification(table, pk, user.id(), nome.trim(),
+        users.updateProfileAndRequireEmailVerification(table, pk, user.id(), normalizedName,
             personalData.encrypt(normalizedEmail), token);
-        sessions.refreshProfile(session, nome.trim(), normalizedEmail);
-        boolean sent = emailJs.sendVerificationEmail(normalizedEmail, nome.trim(), token);
+        sessions.refreshProfile(session, normalizedName, normalizedEmail);
+        boolean sent = emailJs.sendVerificationEmail(normalizedEmail, normalizedName, token);
         if (sent) {
           redirect.addFlashAttribute("mensagem", "E-mail alterado. Enviamos o código de confirmação para o novo endereço.");
         } else {
@@ -115,8 +120,8 @@ public class ProfilePageController {
         }
         return "redirect:/perfil#confirmar-email";
       }
-      users.updateProfile(table, pk, user.id(), nome.trim(), personalData.encrypt(normalizedEmail));
-      sessions.refreshProfile(session, nome.trim(), normalizedEmail);
+      users.updateProfile(table, pk, user.id(), normalizedName, personalData.encrypt(normalizedEmail));
+      sessions.refreshProfile(session, normalizedName, normalizedEmail);
       redirect.addFlashAttribute("mensagem", "Perfil atualizado.");
     } catch (RuntimeException exception) { redirect.addFlashAttribute("erro", message(exception)); }
     return "redirect:/perfil";
