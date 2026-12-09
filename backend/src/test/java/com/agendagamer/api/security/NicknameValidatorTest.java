@@ -36,7 +36,7 @@ class NicknameValidatorTest {
     assertTrue(NicknameValidator.isValidFullName("João da Silva"));
     assertTrue(NicknameValidator.isValidFullName("Maria D'Ávila"));
     assertTrue(NicknameValidator.isValidFullName("Ana-Maria da Silva"));
-    assertTrue(NicknameValidator.isValidFullName("Joa\\u0303o da Silva"));
+    assertTrue(NicknameValidator.isValidFullName("João da Silva"));
     assertTrue(NicknameValidator.isValidFullName("  João   da Silva  "));
     assertFalse(NicknameValidator.isValidFullName("Ana"));
     assertFalse(NicknameValidator.isValidFullName("Viado Silva"));
