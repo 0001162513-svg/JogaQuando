@@ -12,6 +12,10 @@ import org.springframework.stereotype.Repository;
 public class ReportRepository {
   private final JdbcTemplate db;
 
+  static Map<String,Object> newCaseInsensitiveRowMap() {
+    return new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+  }
+
   public ReportRepository(JdbcTemplate db) {
     this.db = db;
   }
@@ -144,7 +148,7 @@ public class ReportRepository {
   public Map<String,Object> findForUpdate(int reportId) {
     return db.query("SELECT * FROM Denuncia WHERE idDenuncia=? FOR UPDATE", rs -> {
       if (!rs.next()) return null;
-      java.util.Map<String,Object> row = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+      Map<String,Object> row = newCaseInsensitiveRowMap();
       for (int i = 1; i <= rs.getMetaData().getColumnCount(); i++) {
         row.put(rs.getMetaData().getColumnLabel(i), rs.getObject(i));
       }
