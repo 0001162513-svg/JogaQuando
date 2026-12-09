@@ -136,7 +136,7 @@ public class ReportRepository {
         LEFT JOIN Player ppub ON ppub.idPlayer=tpub.idPlayer
         LEFT JOIN Player pcom ON pcom.idPlayer=tc.idPlayer
         LEFT JOIN Administrador ad ON ad.idAdministrador=d.idAdministrador
-        ORDER BY FIELD(d.estado,'pendente','Aprovada','Recusada'),d.dataDenuncia DESC,d.idDenuncia DESC
+        ORDER BY CASE d.estado WHEN 'pendente' THEN 1 WHEN 'Aprovada' THEN 2 WHEN 'Recusada' THEN 3 ELSE 4 END,d.dataDenuncia DESC,d.idDenuncia DESC
         """);
   }
 
