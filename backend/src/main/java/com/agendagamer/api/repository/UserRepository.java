@@ -49,7 +49,7 @@ public class UserRepository {
   public void insertPlayer(String nome, String nick, String cpf, String nascimento,
                            String email, String senha, String chave, String token) {
     db.update("INSERT INTO Player(nome,nickName,cpf,dataNascimento,email,senha,chaveRecuperacao,token,tokenTipo,tokenValidade,estado) " +
-        "VALUES(?,?,?,?,?,?,?,?,'verificacao',DATE_ADD(NOW(), INTERVAL 24 HOUR),'ativo')",
+        "VALUES(?,?,?,?,?,?,?,?,'verificacao',(NOW() + INTERVAL '24 hours'),'ativo')",
         nome,nick,cpf,nascimento,email,senha,chave,token);
   }
 
@@ -57,7 +57,7 @@ public class UserRepository {
                                 String cnpj, String nascimento, String email, String emailEmpresarial,
                                 String senha, String chave, String token) {
     db.update("INSERT INTO ResponsavelJogo(nome,nickName,distribuidora,cpf,cnpj,dataNascimento,email,emailEmpresarial,senha,chaveRecuperacao,token,tokenTipo,tokenValidade,estado) " +
-        "VALUES(?,?,?,?,?,?,?,?,?,?,?,'verificacao',DATE_ADD(NOW(), INTERVAL 24 HOUR),'ativo')",
+        "VALUES(?,?,?,?,?,?,?,?,?,?,?,'verificacao',(NOW() + INTERVAL '24 hours'),'ativo')",
         nome,nick,emptyToNull(distribuidora),cpf,emptyToNull(cnpj),nascimento,email,
         emptyToNull(emailEmpresarial),senha,chave,token);
   }
@@ -83,13 +83,13 @@ public class UserRepository {
   public void updateProfileAndRequireEmailVerification(String table, String idColumn, int id,
                                                        String nome, String encryptedEmail, String token) {
     db.update("UPDATE " + table + " SET nome=?,email=?,emailVerificado=FALSE,token=?,tokenTipo='verificacao'," +
-        "tokenValidade=DATE_ADD(NOW(), INTERVAL 24 HOUR) WHERE " + idColumn + "=?",
+        "tokenValidade=(NOW() + INTERVAL '24 hours') WHERE " + idColumn + "=?",
         nome, encryptedEmail, token, id);
   }
 
   public void issueEmailVerification(String table, String idColumn, int id, String token) {
     db.update("UPDATE " + table + " SET emailVerificado=FALSE,token=?,tokenTipo='verificacao'," +
-        "tokenValidade=DATE_ADD(NOW(), INTERVAL 24 HOUR) WHERE " + idColumn + "=?",
+        "tokenValidade=(NOW() + INTERVAL '24 hours') WHERE " + idColumn + "=?",
         token, id);
   }
 
