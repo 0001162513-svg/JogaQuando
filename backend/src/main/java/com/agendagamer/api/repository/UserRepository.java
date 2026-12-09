@@ -28,7 +28,7 @@ public class UserRepository {
       case "Administrador" -> "SELECT emailVerificado FROM Administrador WHERE idAdministrador=?";
       default -> throw new IllegalArgumentException("Tipo de usuário inválido");
     };
-    return db.query(sql, rs -> rs.next() && rs.getBoolean("emailVerificado"), id);
+    return db.query(sql, rs -> rs.next() && rs.getBoolean("emailverificado"), id);
   }
 
   /** Retorna somente campos públicos do perfil; não seleciona CPF, e-mail ou senha. */
