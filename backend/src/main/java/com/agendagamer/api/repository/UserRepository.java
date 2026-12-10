@@ -111,6 +111,19 @@ public class UserRepository {
         persistedToken, id);
   }
 
+  /**
+   * Invalida o token temporário quando o provedor de e-mail não aceita o envio,
+   * mas preserva o contador de tentativas da janela de 8 horas.
+   */
+  public int clearPasswordRecoveryTokenPreservingLimit(
+      String table, String idColumn, int id, String token) {
+    return db.update("UPDATE " + table + " SET " +
+        "token='|' || split_part(token,'|',2) || '|' || split_part(token,'|',3), " +
+        "tokenValidade=NULL WHERE " + idColumn + "=? " +
+        "AND split_part(token,'|',1)=? AND tokenTipo='recuperacao_senha'",
+        id, token);
+  }
+
   /** Atualiza a senha somente se o token enviado corresponder ao token armazenado e estiver válido. */
   public int updatePasswordWithRecoveryToken(String table, String idColumn, int id,
                                              String token, String encrypted) {
