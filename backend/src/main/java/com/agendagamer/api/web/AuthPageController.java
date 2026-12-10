@@ -199,7 +199,45 @@ public class AuthPageController {
   }
 
   @GetMapping("/recuperar-senha")
-  public String recovery() { return "auth/recuperar-senha"; }
+  public String recovery(@RequestParam(name = "metodo", defaultValue = "chave") String metodo,
+                         Model model) {
+    model.addAttribute("metodoRecuperacao",
+        "email".equalsIgnoreCase(metodo) ? "email" : "chave");
+    return "auth/recuperar-senha";
+  }
+
+  @PostMapping("/recuperar-senha/email")
+  public String requestPasswordResetByEmail(@RequestParam String email,
+                                            RedirectAttributes redirect) {
+    try {
+      auth.requestPasswordResetByEmail(email);
+      // A mesma resposta é usada para endereços existentes e inexistentes.
+      redirect.addFlashAttribute("mensagem",
+          "Se houver uma conta ativa com esse e-mail confirmado, enviaremos um token de redefinição. Confira também a caixa de spam.");
+      redirect.addFlashAttribute("emailSolicitado", email.trim());
+    } catch (RuntimeException exception) {
+      redirect.addFlashAttribute("erro", message(exception));
+    }
+    return "redirect:/recuperar-senha?metodo=email";
+  }
+
+  @PostMapping("/recuperar-senha/token")
+  public String resetPasswordWithEmailToken(@RequestParam String email,
+                                            @RequestParam String token,
+                                            @RequestParam String novaSenha,
+                                            @RequestParam String confirmacaoSenha,
+                                            RedirectAttributes redirect) {
+    try {
+      auth.resetWithToken(new AuthDtos.PasswordResetWithToken(
+          email, token, novaSenha, confirmacaoSenha));
+      redirect.addFlashAttribute("mensagem", "Senha redefinida. Entre com sua nova senha.");
+      return "redirect:/login";
+    } catch (RuntimeException exception) {
+      redirect.addFlashAttribute("erro", message(exception));
+      redirect.addFlashAttribute("emailSolicitado", email);
+      return "redirect:/recuperar-senha?metodo=email";
+    }
+  }
 
   @PostMapping("/recuperar-senha")
   public String resetPassword(@RequestParam String email,

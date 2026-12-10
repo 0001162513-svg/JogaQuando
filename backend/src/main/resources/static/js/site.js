@@ -341,6 +341,52 @@
     });
   }
 
+  const recoveryEmailRequestForm = $('form[data-recovery-email-request]');
+  if (recoveryEmailRequestForm) {
+    recoveryEmailRequestForm.addEventListener('input', event => {
+      if (event.target instanceof HTMLInputElement) event.target.setCustomValidity('');
+    });
+    recoveryEmailRequestForm.addEventListener('submit', event => {
+      const email = $('#emailSolicitacao', recoveryEmailRequestForm);
+      if (!email?.value.trim() || !validEmailFormat(email.value)) {
+        event.preventDefault();
+        email?.setCustomValidity('Informe um e-mail em formato válido.');
+        email?.reportValidity();
+      }
+    });
+  }
+
+  const recoveryTokenForm = $('form[data-recovery-token-form]');
+  if (recoveryTokenForm) {
+    recoveryTokenForm.addEventListener('input', event => {
+      if (event.target instanceof HTMLInputElement) event.target.setCustomValidity('');
+    });
+    recoveryTokenForm.addEventListener('submit', event => {
+      const token = $('#tokenRecuperacao', recoveryTokenForm);
+      const password = $('#tokenNovaSenha', recoveryTokenForm);
+      const confirmation = $('#tokenConfirmacaoSenha', recoveryTokenForm);
+      if (!token?.value.trim()) {
+        event.preventDefault();
+        token?.setCustomValidity('Informe o token recebido por e-mail.');
+        token?.reportValidity();
+        return;
+      }
+      const validPassword = password && password.value.length >= 8
+          && /[A-Z]/.test(password.value) && /[^A-Za-z0-9]/.test(password.value);
+      if (!validPassword) {
+        event.preventDefault();
+        password.setCustomValidity('A nova senha precisa ter ao menos 8 caracteres, uma maiúscula e um caractere especial.');
+        password.reportValidity();
+        return;
+      }
+      if (password.value !== confirmation.value) {
+        event.preventDefault();
+        confirmation.setCustomValidity('A confirmação da nova senha não corresponde.');
+        confirmation.reportValidity();
+      }
+    });
+  }
+
   const signupForm = $('form[data-signup-form]');
   if (signupForm) {
     signupForm.addEventListener('input', event => {
