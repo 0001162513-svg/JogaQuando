@@ -62,8 +62,19 @@ public class EmailJsService {
   }
 
   public boolean isRecoveryConfigured() {
-    return enabled && allPresent(apiUrl, publicKey, privateKey,
-        recoveryServiceId, recoveryTemplateId);
+    return recoveryConfigurationProblems().isEmpty();
+  }
+
+  /** Informa apenas nomes das variáveis ausentes, nunca seus valores. */
+  public List<String> recoveryConfigurationProblems() {
+    List<String> missing = new ArrayList<>();
+    if (!enabled) missing.add("EMAILJS_ENABLED");
+    if (apiUrl.isBlank()) missing.add("EMAILJS_API_URL");
+    if (publicKey.isBlank()) missing.add("EMAILJS_PUBLIC_KEY");
+    if (privateKey.isBlank()) missing.add("EMAILJS_PRIVATE_KEY");
+    if (recoveryServiceId.isBlank()) missing.add("EMAILJS_RECOVERY_SERVICE_ID");
+    if (recoveryTemplateId.isBlank()) missing.add("EMAILJS_RECOVERY_TEMPLATE_ID");
+    return List.copyOf(missing);
   }
 
   public enum DeliveryStatus {
@@ -112,7 +123,7 @@ public class EmailJsService {
 
   private synchronized DeliveryResult send(String serviceId, String templateId,
                                            Map<String, String> templateParams, String purpose,
-                                           String diagnosticId, String... requiredVariables) {
+                                           String diagnosticId) {
     List<String> missing = new ArrayList<>();
     if (!enabled) missing.add("EMAILJS_ENABLED");
     if (apiUrl.isBlank()) missing.add("EMAILJS_API_URL");
