@@ -1,6 +1,5 @@
 package com.agendagamer.api.repository;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -109,7 +108,11 @@ public class UserRepository {
   /** Atualiza a senha somente se o token enviado corresponder ao token armazenado e estiver válido. */
   public int updatePasswordWithRecoveryToken(String table, String idColumn, int id,
                                              String token, String encrypted) {
-    return db.update("UPDATE " + table + " SET senha=?,token=NULL,tokenTipo=NULL,tokenValidade=NULL " +
+    // Mantém o contador da janela de 8 horas, mas remove o UUID utilizado.
+    // Assim o token não pode ser reutilizado e a redefinição bem-sucedida não zera o limite.
+    return db.update("UPDATE " + table + " SET senha=?, " +
+        "token='|' || split_part(token,'|',2) || '|' || split_part(token,'|',3), " +
+        "tokenTipo='recuperacao_senha',tokenValidade=NULL " +
         "WHERE " + idColumn + "=? AND split_part(token,'|',1)=? " +
         "AND tokenTipo='recuperacao_senha' AND tokenValidade>=NOW() AND estado='ativo'",
         encrypted, id, token);
