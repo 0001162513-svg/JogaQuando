@@ -71,6 +71,30 @@ public class UserRepository {
         encrypted,id,key);
   }
 
+  /** Guarda token de redefinição usando os campos existentes, sem alterar o esquema. */
+  public void issuePasswordRecoveryToken(String table, String idColumn, int id, String token) {
+    db.update("UPDATE " + table + " SET token=?,tokenTipo='recuperacao_senha'," +
+        "tokenValidade=(NOW() + INTERVAL '4 hours') WHERE " + idColumn + "=? " +
+        "AND estado='ativo' AND emailVerificado=TRUE",
+        token, id);
+  }
+
+  /** Atualiza a senha apenas se o token pertencer à conta, estiver válido e ainda não tiver sido usado. */
+  public int updatePasswordWithRecoveryToken(String table, String idColumn, int id,
+                                             String token, String encrypted) {
+    return db.update("UPDATE " + table + " SET senha=?,token=NULL,tokenTipo=NULL,tokenValidade=NULL " +
+        "WHERE " + idColumn + "=? AND token=? AND tokenTipo='recuperacao_senha' " +
+        "AND tokenValidade>=NOW() AND estado='ativo'",
+        encrypted, id, token);
+  }
+
+  /** Remove somente o token recém-gerado, sem apagar um pedido mais recente. */
+  public void clearPasswordRecoveryToken(String table, String idColumn, int id, String token) {
+    db.update("UPDATE " + table + " SET token=NULL,tokenTipo=NULL,tokenValidade=NULL " +
+        "WHERE " + idColumn + "=? AND token=? AND tokenTipo='recuperacao_senha'",
+        id, token);
+  }
+
   public int verifyEmail(String table, String token) {
     return db.update("UPDATE " + table + " SET emailVerificado=true,token=NULL,tokenTipo=NULL,tokenValidade=NULL WHERE token=? AND tokenTipo='verificacao' AND tokenValidade>=NOW()", token);
   }

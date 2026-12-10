@@ -11,5 +11,8 @@ public final class AuthDtos {
                                          Boolean souDesenvolvedorIndie) {}
   public record PasswordReset(String email, String chaveRecuperacao, String novaSenha,
                               String confirmacaoSenha) {}
+  public record EmailRequest(String email) {}
+  public record PasswordResetWithToken(String email, String token, String novaSenha,
+                                       String confirmacaoSenha) {}
   public record TokenRequest(String token) {}
 }
