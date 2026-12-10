@@ -3,6 +3,7 @@ package com.agendagamer.api.repository;
 import java.util.List;
 import java.util.Map;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -67,32 +68,94 @@ public class UserRepository {
   }
 
   public int updatePassword(String table, String idColumn, int id, String key, String encrypted) {
-    return db.update("UPDATE " + table + " SET senha=?,token=NULL,tokenTipo=NULL,tokenValidade=NULL WHERE " + idColumn + "=? AND chaveRecuperacao=?",
+    // Se já houve pedido por e-mail, mantém apenas o contador da janela de 8h.
+    // A chave continua sendo uma forma independente de trocar a senha.
+    return db.update("UPDATE " + table + " SET senha=?, " +
+        "token=CASE WHEN tokenTipo='recuperacao_senha' " +
+        "THEN '|' || split_part(token,'|',2) || '|' || split_part(token,'|',3) ELSE NULL END, " +
+        "tokenTipo=CASE WHEN tokenTipo='recuperacao_senha' THEN tokenTipo ELSE NULL END, " +
+        "tokenValidade=NULL WHERE " + idColumn + "=? AND chaveRecuperacao=?",
         encrypted,id,key);
   }
 
-  /** Guarda token de redefinição usando os campos existentes, sem alterar o esquema. */
-  public void issuePasswordRecoveryToken(String table, String idColumn, int id, String token) {
-    db.update("UPDATE " + table + " SET token=?,tokenTipo='recuperacao_senha'," +
+  /**
+   * Registra uma solicitação de redefinição de senha, com no máximo 3 pedidos em 8 horas.
+   * A janela e o contador ficam codificados no próprio campo token (VARCHAR(64)):
+   * UUID|inicioDaJanelaEpoch|quantidade. Não é necessária tabela ou coluna nova.
+   *
+   * Retorna 1 quando registrou, 0 quando a conta não está elegível e -1 quando atingiu o limite.
+   * O bloqueio da linha evita que dois pedidos simultâneos ultrapassem o limite.
+   */
+  @Transactional
+  public int issuePasswordRecoveryToken(String table, String idColumn, int id, String token) {
+    List<Map<String,Object>> rows = db.queryForList(
+        "SELECT token,tokenTipo,EXTRACT(EPOCH FROM NOW())::BIGINT AS agora " +
+        "FROM " + table + " WHERE " + idColumn + "=? AND estado='ativo' " +
+        "AND emailVerificado=TRUE FOR UPDATE", id);
+    if (rows.isEmpty()) return 0;
+
+    Map<String,Object> state = rows.getFirst();
+    long now = ((Number) valueIgnoreCase(state, "agora")).longValue();
+    String storedToken = stringValue(valueIgnoreCase(state, "token"));
+    String storedType = stringValue(valueIgnoreCase(state, "tokenTipo"));
+    RecoveryWindow window = nextRecoveryWindow(storedType, storedToken, now);
+    if (!window.allowed()) return -1;
+
+    String persistedToken = token + "|" + window.startedAt() + "|" + window.requests();
+    if (persistedToken.length() > 64) {
+      throw new IllegalArgumentException("Token de recuperação excede o tamanho permitido.");
+    }
+    return db.update("UPDATE " + table + " SET token=?,tokenTipo='recuperacao_senha'," +
         "tokenValidade=(NOW() + INTERVAL '4 hours') WHERE " + idColumn + "=? " +
         "AND estado='ativo' AND emailVerificado=TRUE",
-        token, id);
+        persistedToken, id);
   }
 
-  /** Atualiza a senha apenas se o token pertencer à conta, estiver válido e ainda não tiver sido usado. */
+  /** Atualiza a senha somente se o token enviado corresponder ao token armazenado e estiver válido. */
   public int updatePasswordWithRecoveryToken(String table, String idColumn, int id,
                                              String token, String encrypted) {
-    return db.update("UPDATE " + table + " SET senha=?,token=NULL,tokenTipo=NULL,tokenValidade=NULL " +
-        "WHERE " + idColumn + "=? AND token=? AND tokenTipo='recuperacao_senha' " +
-        "AND tokenValidade>=NOW() AND estado='ativo'",
+    // Mantém o contador da janela de 8 horas, mas remove o UUID utilizado.
+    // Assim o token não pode ser reutilizado e a redefinição bem-sucedida não zera o limite.
+    return db.update("UPDATE " + table + " SET senha=?, " +
+        "token='|' || split_part(token,'|',2) || '|' || split_part(token,'|',3), " +
+        "tokenTipo='recuperacao_senha',tokenValidade=NULL " +
+        "WHERE " + idColumn + "=? AND split_part(token,'|',1)=? " +
+        "AND tokenTipo='recuperacao_senha' AND tokenValidade>=NOW() " +
+        "AND estado='ativo' AND emailVerificado=TRUE",
         encrypted, id, token);
   }
 
-  /** Remove somente o token recém-gerado, sem apagar um pedido mais recente. */
-  public void clearPasswordRecoveryToken(String table, String idColumn, int id, String token) {
-    db.update("UPDATE " + table + " SET token=NULL,tokenTipo=NULL,tokenValidade=NULL " +
-        "WHERE " + idColumn + "=? AND token=? AND tokenTipo='recuperacao_senha'",
-        id, token);
+  static RecoveryWindow nextRecoveryWindow(String tokenType, String storedToken, long nowEpoch) {
+    if (!"recuperacao_senha".equals(tokenType) || storedToken == null) {
+      return new RecoveryWindow(true, nowEpoch, 1);
+    }
+    String[] parts = storedToken.split("\\|", -1);
+    if (parts.length != 3) return new RecoveryWindow(true, nowEpoch, 1);
+    try {
+      long startedAt = Long.parseLong(parts[1]);
+      int requests = Integer.parseInt(parts[2]);
+      long elapsed = nowEpoch - startedAt;
+      if (startedAt <= 0 || requests < 1 || requests > 3 || elapsed < 0 || elapsed >= 8 * 60 * 60L) {
+        return new RecoveryWindow(true, nowEpoch, 1);
+      }
+      if (requests >= 3) return new RecoveryWindow(false, startedAt, requests);
+      return new RecoveryWindow(true, startedAt, requests + 1);
+    } catch (NumberFormatException exception) {
+      return new RecoveryWindow(true, nowEpoch, 1);
+    }
+  }
+
+  record RecoveryWindow(boolean allowed, long startedAt, int requests) {}
+
+  private static Object valueIgnoreCase(Map<String,Object> row, String key) {
+    for (Map.Entry<String,Object> entry : row.entrySet()) {
+      if (key.equalsIgnoreCase(entry.getKey())) return entry.getValue();
+    }
+    return null;
+  }
+
+  private static String stringValue(Object value) {
+    return value == null ? null : value.toString();
   }
 
   public int verifyEmail(String table, String token) {

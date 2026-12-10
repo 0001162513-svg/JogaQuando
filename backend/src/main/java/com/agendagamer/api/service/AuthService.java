@@ -180,14 +180,18 @@ public class AuthService {
 
         int id = ((Number) mapValue(row, idColumn)).intValue();
         String resetToken = key();
-        users.issuePasswordRecoveryToken(table, idColumn, id, resetToken);
+        int issued = users.issuePasswordRecoveryToken(table, idColumn, id, resetToken);
+        if (issued < 0) {
+          throw new ApiException(HttpStatus.TOO_MANY_REQUESTS,
+              "Você atingiu o limite de 3 pedidos de recuperação em 8 horas. Tente novamente depois.");
+        }
+        if (issued == 0) return false;
 
         // Reutiliza o template/serviço de recuperação já configurado no EmailJS.
         // O token ocupa o mesmo campo "chave_recuperacao" que o template já utiliza.
-        boolean sent = emailJs.sendRecoveryKeyEmail(
+        // A tentativa é contabilizada mesmo se o provedor falhar, para respeitar o limite de envio.
+        return emailJs.sendRecoveryKeyEmail(
             email, string(mapValue(row, "nome")), resetToken);
-        if (!sent) users.clearPasswordRecoveryToken(table, idColumn, id, resetToken);
-        return sent;
       }
     }
     return false;
