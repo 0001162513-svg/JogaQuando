@@ -201,29 +201,36 @@ public class AuthPageController {
 
   @GetMapping("/recuperar-senha")
   public String recovery(@RequestParam(name = "metodo", defaultValue = "chave") String metodo,
+                         @RequestParam(name = "etapa", defaultValue = "solicitar") String etapa,
                          HttpSession session, Model model) {
-    model.addAttribute("metodoRecuperacao",
-        "email".equalsIgnoreCase(metodo) ? "email" : "chave");
+    boolean emailMethod = "email".equalsIgnoreCase(metodo);
+    model.addAttribute("metodoRecuperacao", emailMethod ? "email" : "chave");
     Object requestedEmail = session.getAttribute(PASSWORD_RECOVERY_EMAIL);
-    if (requestedEmail instanceof String value && !value.isBlank()) {
-      model.addAttribute("emailSolicitado", value);
-    }
+    boolean hasRequestedEmail = requestedEmail instanceof String value && !value.isBlank();
+    if (hasRequestedEmail) model.addAttribute("emailSolicitado", requestedEmail);
+    model.addAttribute("mostrarFormularioToken",
+        emailMethod && "token".equalsIgnoreCase(etapa) && hasRequestedEmail);
     return "auth/recuperar-senha";
   }
 
   @PostMapping("/recuperar-senha/email")
   public String requestPasswordResetByEmail(@RequestParam String email,
                                             HttpSession session, RedirectAttributes redirect) {
+    session.setAttribute(PASSWORD_RECOVERY_EMAIL, email == null ? "" : email.trim());
     try {
-      auth.requestPasswordResetByEmail(email);
-      session.setAttribute(PASSWORD_RECOVERY_EMAIL, email.trim());
-      // A mesma resposta é usada para endereços existentes e inexistentes.
-      redirect.addFlashAttribute("mensagem",
-          "Se houver uma conta ativa com esse e-mail confirmado, enviaremos um token de redefinição. Confira também a caixa de spam.");
+      boolean sent = auth.requestPasswordResetByEmail(email);
+      if (sent) {
+        redirect.addFlashAttribute("mensagem",
+            "O serviço de e-mail aceitou o envio do token. Confira sua caixa de entrada e spam e informe o token no formulário abaixo.");
+      } else {
+        // Não revela se o endereço existe, está confirmado ou se o envio foi recusado.
+        redirect.addFlashAttribute("mensagem",
+            "Solicitação recebida. Se houver uma conta ativa com esse e-mail confirmado, o token será enviado. Confira sua caixa de entrada e spam; o campo para informar o token está abaixo.");
+      }
     } catch (RuntimeException exception) {
       redirect.addFlashAttribute("erro", message(exception));
     }
-    return "redirect:/recuperar-senha?metodo=email";
+    return "redirect:/recuperar-senha?metodo=email&etapa=token";
   }
 
   @PostMapping("/recuperar-senha/token")
