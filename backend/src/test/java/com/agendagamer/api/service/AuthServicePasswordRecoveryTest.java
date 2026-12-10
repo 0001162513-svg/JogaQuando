@@ -59,6 +59,7 @@ class AuthServicePasswordRecoveryTest {
 
   @Test void sendsEmailResetTokenThroughTheExistingRecoveryEmailTemplate() {
     players.add(user("idPlayer", 17, "player@example.com", true));
+    when(users.issuePasswordRecoveryToken(eq("Player"), eq("idPlayer"), eq(17), anyString())).thenReturn(1);
 
     assertTrue(auth.requestPasswordResetByEmail("PLAYER@example.com"));
 
@@ -88,15 +89,26 @@ class AuthServicePasswordRecoveryTest {
     verify(emailJs, never()).sendRecoveryKeyEmail(anyString(), anyString(), anyString());
   }
 
-  @Test void clearsTheGeneratedTokenWhenTheExistingEmailTemplateCannotSend() {
+  @Test void countsTheAttemptEvenWhenTheExistingEmailTemplateCannotSend() {
     players.add(user("idPlayer", 19, "player@example.com", true));
+    when(users.issuePasswordRecoveryToken(eq("Player"), eq("idPlayer"), eq(19), anyString())).thenReturn(1);
     when(emailJs.sendRecoveryKeyEmail(anyString(), anyString(), anyString())).thenReturn(false);
 
     assertFalse(auth.requestPasswordResetByEmail("player@example.com"));
 
-    ArgumentCaptor<String> token = ArgumentCaptor.forClass(String.class);
-    verify(users).issuePasswordRecoveryToken(eq("Player"), eq("idPlayer"), eq(19), token.capture());
-    verify(users).clearPasswordRecoveryToken("Player", "idPlayer", 19, token.getValue());
+    verify(users).issuePasswordRecoveryToken(eq("Player"), eq("idPlayer"), eq(19), anyString());
+    verify(users, never()).clearPasswordRecoveryToken(anyString(), anyString(), org.mockito.ArgumentMatchers.anyInt(), anyString());
+  }
+
+  @Test void blocksTheFourthRecoveryRequestWithinEightHours() {
+    players.add(user("idPlayer", 23, "player@example.com", true));
+    when(users.issuePasswordRecoveryToken(eq("Player"), eq("idPlayer"), eq(23), anyString())).thenReturn(-1);
+
+    ApiException error = assertThrows(ApiException.class,
+        () -> auth.requestPasswordResetByEmail("player@example.com"));
+
+    assertEquals(HttpStatus.TOO_MANY_REQUESTS, error.getStatusCode());
+    verify(emailJs, never()).sendRecoveryKeyEmail(anyString(), anyString(), anyString());
   }
 
   @Test void resetsPasswordWithEmailTokenAndLeavesAdminOutsideTheFlow() {
