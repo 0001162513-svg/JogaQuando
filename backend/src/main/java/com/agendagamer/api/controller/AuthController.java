@@ -28,7 +28,7 @@ public class AuthController {
   @PostMapping("/verificar-email") public Map<String,String> verify(@RequestBody AuthDtos.TokenRequest request){auth.verify(request.token());return Map.of("mensagem","E-mail verificado");}
   @PostMapping("/recuperacao/solicitar")
   public Map<String,String> requestPasswordReset(@RequestBody AuthDtos.EmailRequest request) {
-    auth.requestPasswordResetByEmail(request.email());
+    auth.requestPasswordResetByEmail(request == null ? null : request.email());
     return Map.of("mensagem", "Se houver uma conta ativa com esse e-mail confirmado, enviaremos um token de redefinição.");
   }
   @PostMapping("/recuperacao/redefinir") public Map<String,String> reset(@RequestBody AuthDtos.PasswordReset request){auth.reset(request);return Map.of("mensagem","Senha redefinida");}

@@ -75,7 +75,10 @@ public class EmailJsService {
     return send(verificationServiceId, verificationTemplateId, params, "verificação");
   }
 
-  /** Envia a chave já existente; não gera nem altera a chave no banco. */
+  /**
+   * Reutiliza o template atual de recuperação. O valor pode ser a chave permanente
+   * (primeiro acesso) ou o token temporário de redefinição por e-mail.
+   */
   public boolean sendRecoveryKeyEmail(String email, String name, String recoveryKey) {
     if (!isRecoveryConfigured()) return false;
     Map<String, String> params = new LinkedHashMap<>();

@@ -249,9 +249,10 @@ public class AuthPageController {
                               @RequestParam String chaveRecuperacao,
                               @RequestParam String novaSenha,
                               @RequestParam String confirmacaoSenha,
-                              RedirectAttributes redirect) {
+                              HttpSession session, RedirectAttributes redirect) {
     try {
       auth.reset(new AuthDtos.PasswordReset(email, chaveRecuperacao, novaSenha, confirmacaoSenha));
+      session.removeAttribute(PASSWORD_RECOVERY_EMAIL);
       redirect.addFlashAttribute("mensagem", "Senha redefinida. Entre com sua nova senha.");
       return "redirect:/login";
     } catch (RuntimeException exception) {
