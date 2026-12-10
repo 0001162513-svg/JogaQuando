@@ -53,6 +53,15 @@ class UserRepositoryRecoveryLimitTest {
     assertEquals(1, next.requests());
   }
 
+  @Test void keepsTheRateLimitAfterThePreviousTokenWasConsumed() {
+    UserRepository.RecoveryWindow next =
+        UserRepository.nextRecoveryWindow("recuperacao_senha", "|1800000000|3",
+            1_800_000_300L);
+
+    assertFalse(next.allowed());
+    assertEquals(3, next.requests());
+  }
+
   @Test void doesNotCarryRecoveryAttemptsFromOtherTokenTypes() {
     UserRepository.RecoveryWindow next =
         UserRepository.nextRecoveryWindow("verificacao", "verification-token|1800000000|3",
