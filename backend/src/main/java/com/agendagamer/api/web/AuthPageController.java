@@ -26,6 +26,7 @@ public class AuthPageController {
   private static final String VERIFY_EMAIL_SENT = "jogaQuandoVerificationEmailSent";
   private static final String RECOVERY_EMAIL_SENT = "jogaQuandoRecoveryEmailSent";
   private static final String RECOVERY_EMAIL_ATTEMPTED = "jogaQuandoRecoveryEmailAttempted";
+  private static final String PASSWORD_RECOVERY_EMAIL = "jogaQuandoPasswordRecoveryEmail";
   private final AuthService auth;
   private final PageSessionService pageSessions;
   private final PageViewSupport viewSupport;
@@ -200,21 +201,25 @@ public class AuthPageController {
 
   @GetMapping("/recuperar-senha")
   public String recovery(@RequestParam(name = "metodo", defaultValue = "chave") String metodo,
-                         Model model) {
+                         HttpSession session, Model model) {
     model.addAttribute("metodoRecuperacao",
         "email".equalsIgnoreCase(metodo) ? "email" : "chave");
+    Object requestedEmail = session.getAttribute(PASSWORD_RECOVERY_EMAIL);
+    if (requestedEmail instanceof String value && !value.isBlank()) {
+      model.addAttribute("emailSolicitado", value);
+    }
     return "auth/recuperar-senha";
   }
 
   @PostMapping("/recuperar-senha/email")
   public String requestPasswordResetByEmail(@RequestParam String email,
-                                            RedirectAttributes redirect) {
+                                            HttpSession session, RedirectAttributes redirect) {
     try {
       auth.requestPasswordResetByEmail(email);
+      session.setAttribute(PASSWORD_RECOVERY_EMAIL, email.trim());
       // A mesma resposta é usada para endereços existentes e inexistentes.
       redirect.addFlashAttribute("mensagem",
           "Se houver uma conta ativa com esse e-mail confirmado, enviaremos um token de redefinição. Confira também a caixa de spam.");
-      redirect.addFlashAttribute("emailSolicitado", email.trim());
     } catch (RuntimeException exception) {
       redirect.addFlashAttribute("erro", message(exception));
     }
@@ -226,15 +231,15 @@ public class AuthPageController {
                                             @RequestParam String token,
                                             @RequestParam String novaSenha,
                                             @RequestParam String confirmacaoSenha,
-                                            RedirectAttributes redirect) {
+                                            HttpSession session, RedirectAttributes redirect) {
     try {
       auth.resetWithToken(new AuthDtos.PasswordResetWithToken(
           email, token, novaSenha, confirmacaoSenha));
+      session.removeAttribute(PASSWORD_RECOVERY_EMAIL);
       redirect.addFlashAttribute("mensagem", "Senha redefinida. Entre com sua nova senha.");
       return "redirect:/login";
     } catch (RuntimeException exception) {
       redirect.addFlashAttribute("erro", message(exception));
-      redirect.addFlashAttribute("emailSolicitado", email);
       return "redirect:/recuperar-senha?metodo=email";
     }
   }
