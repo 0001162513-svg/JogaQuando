@@ -5,8 +5,10 @@ A integração usa a API REST do EmailJS diretamente pelo backend Java 26 (`java
 ## 1. O que é enviado
 
 - **Verificação:** após cadastro de Player ou Responsável; também após alteração ou reenvio do e-mail em Meu perfil.
-- **Chave de recuperação:** na primeira exibição da página de chave após o primeiro login de uma conta com e-mail confirmado. Se a conta ainda estiver pendente, o usuário é encaminhado para confirmar o endereço no perfil; a chave só é enviada depois da confirmação. O envio é tentado uma vez por sessão enquanto a página estiver sendo exibida; depois que a pessoa confirma que guardou a chave, o fluxo de primeira exibição termina.
-- A redefinição de senha continua usando a chave de recuperação que já existe. O EmailJS não valida nem armazena tokens de autenticação do JogaQuando.
+- **Chave de recuperação permanente:** na primeira exibição da página de chave após o primeiro login de uma conta com e-mail confirmado. Se a conta ainda estiver pendente, o usuário é encaminhado para confirmar o endereço no perfil; a chave só é enviada depois da confirmação.
+- **Recuperação de senha por e-mail:** o Java gera um token temporário para Player ou Responsável de Jogo com conta ativa e e-mail confirmado. O token é enviado reutilizando exatamente o mesmo serviço, template e parâmetro `{{chave_recuperacao}}` da chave permanente. Não é necessário criar ou editar outro template. O token expira em 4 horas e só pode ser usado uma vez.
+- O fluxo antigo de redefinição usando a chave permanente continua disponível. O EmailJS não valida nem armazena tokens de autenticação do JogaQuando.
+- O envio por e-mail é limitado a 3 solicitações por conta em uma janela de 8 horas. Uma tentativa cuja configuração ou provedor falhe conta para o limite; o token que não foi entregue é invalidado, mas o contador continua preservado.
 
 Se o EmailJS estiver desligado ou a chamada falhar, o cadastro não é desfeito. A aplicação informa que o envio não foi concluído e não exibe o código em nenhuma página nem o devolve na resposta pública da API de cadastro. Depois de entrar na conta, a pessoa pode solicitar novo envio em Meu perfil > Verificação de e-mail. A chave de recuperação segue o fluxo separado de primeira exibição após a confirmação do e-mail.
 
@@ -48,11 +50,11 @@ Para desligar temporariamente o envio sem remover as credenciais, defina `EMAILJ
 - `{{codigo_verificacao}}` — código gerado pelo Java.
 - `{{validade_codigo}}` — texto `24 horas` (a validade configurada no banco atual).
 
-**Template de chave de recuperação**
+**Template de chave de recuperação** (reutilizado também na recuperação por e-mail)
 
 - Campo **To Email**: `{{to_email}}`.
 - Campo **To Name** (se utilizado): `{{to_name}}`.
-- `{{chave_recuperacao}}` — chave de recuperação já existente na conta.
+- `{{chave_recuperacao}}` — recebe a chave permanente no primeiro acesso ou o token temporário quando a pessoa escolhe recuperação por e-mail. O nome do parâmetro permanece igual; o template não precisa ser alterado.
 
 Os nomes das variáveis precisam corresponder exatamente. O assunto e o HTML podem ser personalizados no painel sem mudar o Java.
 
@@ -64,6 +66,7 @@ Os nomes das variáveis precisam corresponder exatamente. O assunto e o HTML pod
 - Não ative **Save Contacts** nos templates de autenticação.
 - Não registre tokens, chaves, conteúdo do payload ou endereços completos nos logs da aplicação.
 - Um HTTP 2xx confirma que o EmailJS aceitou a solicitação; não garante que a mensagem chegou à caixa de entrada. Confira spam e o histórico de eventos do provedor.
+- A página de recuperação exibe um código de diagnóstico. Procure esse mesmo código em **Render → Logs** para localizar a etapa que falhou. Os logs registram status HTTP e nomes de variáveis ausentes, mas não registram e-mail completo, token ou chaves.
 
 ## 6. Limites e comportamento
 
