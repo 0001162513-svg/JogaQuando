@@ -68,7 +68,13 @@ public class UserRepository {
   }
 
   public int updatePassword(String table, String idColumn, int id, String key, String encrypted) {
-    return db.update("UPDATE " + table + " SET senha=?,token=NULL,tokenTipo=NULL,tokenValidade=NULL WHERE " + idColumn + "=? AND chaveRecuperacao=?",
+    // Se já houve pedido por e-mail, mantém apenas o contador da janela de 8h.
+    // A chave continua sendo uma forma independente de trocar a senha.
+    return db.update("UPDATE " + table + " SET senha=?, " +
+        "token=CASE WHEN tokenTipo='recuperacao_senha' " +
+        "THEN '|' || split_part(token,'|',2) || '|' || split_part(token,'|',3) ELSE NULL END, " +
+        "tokenTipo=CASE WHEN tokenTipo='recuperacao_senha' THEN tokenTipo ELSE NULL END, " +
+        "tokenValidade=NULL WHERE " + idColumn + "=? AND chaveRecuperacao=?",
         encrypted,id,key);
   }
 
