@@ -239,6 +239,7 @@ public class AuthPageController {
                                             @RequestParam String novaSenha,
                                             @RequestParam String confirmacaoSenha,
                                             HttpSession session, RedirectAttributes redirect) {
+    session.setAttribute(PASSWORD_RECOVERY_EMAIL, email == null ? "" : email.trim());
     try {
       auth.resetWithToken(new AuthDtos.PasswordResetWithToken(
           email, token, novaSenha, confirmacaoSenha));
@@ -247,7 +248,7 @@ public class AuthPageController {
       return "redirect:/login";
     } catch (RuntimeException exception) {
       redirect.addFlashAttribute("erro", message(exception));
-      return "redirect:/recuperar-senha?metodo=email";
+      return "redirect:/recuperar-senha?metodo=email&etapa=token";
     }
   }
 
