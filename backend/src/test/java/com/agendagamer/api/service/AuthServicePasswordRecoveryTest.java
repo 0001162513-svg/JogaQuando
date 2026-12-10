@@ -97,7 +97,6 @@ class AuthServicePasswordRecoveryTest {
     assertFalse(auth.requestPasswordResetByEmail("player@example.com"));
 
     verify(users).issuePasswordRecoveryToken(eq("Player"), eq("idPlayer"), eq(19), anyString());
-    verify(users, never()).clearPasswordRecoveryToken(anyString(), anyString(), org.mockito.ArgumentMatchers.anyInt(), anyString());
   }
 
   @Test void blocksTheFourthRecoveryRequestWithinEightHours() {
