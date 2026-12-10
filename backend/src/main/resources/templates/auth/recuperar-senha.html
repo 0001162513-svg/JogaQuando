@@ -48,10 +48,11 @@
           <label class="field" for="emailSolicitacao">E-mail cadastrado</label>
           <input class="form-control input" id="emailSolicitacao" name="email" type="email"
                  autocomplete="email" maxlength="254" required th:value="${emailSolicitado}">
-          <button class="btn primary full w-100 mt-3" type="submit">Enviar token por e-mail</button>
+          <button class="btn primary full w-100 mt-3" type="submit"
+                  th:text="${mostrarFormularioToken ? 'Enviar outro token' : 'Enviar token por e-mail'}">Enviar token por e-mail</button>
         </form>
 
-        <form th:if="${emailSolicitado != null}" class="mt-4" th:action="@{/recuperar-senha/token}"
+        <form th:if="${mostrarFormularioToken}" class="mt-4" th:action="@{/recuperar-senha/token}"
               method="post" data-recovery-token-form>
           <hr>
           <h3>Redefinir com o token recebido</h3>
