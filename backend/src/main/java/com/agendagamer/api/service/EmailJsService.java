@@ -93,9 +93,7 @@ public class EmailJsService {
     params.put("codigo_verificacao", clean(token));
     params.put("validade_codigo", "24 horas");
     return send(verificationServiceId, verificationTemplateId, params, "verificação",
-        shortDiagnosticId(), "EMAILJS_ENABLED", "EMAILJS_API_URL", "EMAILJS_PUBLIC_KEY",
-        "EMAILJS_PRIVATE_KEY", "EMAILJS_VERIFICATION_SERVICE_ID",
-        "EMAILJS_VERIFICATION_TEMPLATE_ID").accepted();
+        shortDiagnosticId()).accepted();
   }
 
   /**
@@ -117,8 +115,7 @@ public class EmailJsService {
     params.put("to_name", defaultName(name));
     params.put("chave_recuperacao", clean(recoveryKey));
     return send(recoveryServiceId, recoveryTemplateId, params, "recuperação de senha",
-        diagnosticId, "EMAILJS_ENABLED", "EMAILJS_API_URL", "EMAILJS_PUBLIC_KEY",
-        "EMAILJS_PRIVATE_KEY", "EMAILJS_RECOVERY_SERVICE_ID", "EMAILJS_RECOVERY_TEMPLATE_ID");
+        diagnosticId);
   }
 
   private synchronized DeliveryResult send(String serviceId, String templateId,
@@ -167,9 +164,10 @@ public class EmailJsService {
             diagnosticId, purpose, response.statusCode());
         return new DeliveryResult(DeliveryStatus.ACCEPTED, response.statusCode(), null);
       }
-      String providerDetail = safeProviderDetail(response.body());
-      log.warn("[{}] EmailJS recusou {} (HTTP {}). Resposta do provedor: {}",
-          diagnosticId, purpose, response.statusCode(), providerDetail);
+      // Registra somente status e código de diagnóstico. Não registra o corpo da resposta
+      // do provedor para evitar que ele exponha dados pessoais ou parâmetros do template.
+      log.warn("[{}] EmailJS recusou {} (HTTP {}).",
+          diagnosticId, purpose, response.statusCode());
       return new DeliveryResult(DeliveryStatus.REJECTED, response.statusCode(), null);
     } catch (InterruptedException exception) {
       Thread.currentThread().interrupt();
@@ -186,13 +184,6 @@ public class EmailJsService {
       return new DeliveryResult(DeliveryStatus.INVALID_CONFIGURATION, null,
           exception.getClass().getSimpleName());
     }
-  }
-
-  private static String safeProviderDetail(String body) {
-    if (body == null || body.isBlank()) return "resposta sem detalhes";
-    String compact = body.replaceAll("[\\r\\n\\t]+", " ").trim()
-        .replaceAll("(?i)[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", "[e-mail ocultado]");
-    return compact.substring(0, Math.min(compact.length(), 240));
   }
 
   private static String shortDiagnosticId() {
