@@ -7,8 +7,11 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -63,33 +66,73 @@ public class EmailJsService {
         recoveryServiceId, recoveryTemplateId);
   }
 
+  public enum DeliveryStatus {
+    ACCEPTED, NOT_CONFIGURED, REJECTED, NETWORK_ERROR, INTERRUPTED, INVALID_CONFIGURATION
+  }
+
+  public record DeliveryResult(DeliveryStatus status, Integer httpStatus, String details) {
+    public boolean accepted() { return status == DeliveryStatus.ACCEPTED; }
+  }
+
   /** Retorna true apenas quando o EmailJS respondeu com HTTP 2xx. */
   public boolean sendVerificationEmail(String email, String name, String token) {
-    if (!isVerificationConfigured()) return false;
     Map<String, String> params = new LinkedHashMap<>();
     params.put("to_email", clean(email));
     params.put("to_name", defaultName(name));
     params.put("codigo_verificacao", clean(token));
-    // O banco atual mantém tokenValidade por 24 horas.
     params.put("validade_codigo", "24 horas");
-    return send(verificationServiceId, verificationTemplateId, params, "verificação");
+    return send(verificationServiceId, verificationTemplateId, params, "verificação",
+        shortDiagnosticId(), "EMAILJS_ENABLED", "EMAILJS_API_URL", "EMAILJS_PUBLIC_KEY",
+        "EMAILJS_PRIVATE_KEY", "EMAILJS_VERIFICATION_SERVICE_ID",
+        "EMAILJS_VERIFICATION_TEMPLATE_ID").accepted();
   }
 
   /**
-   * Reutiliza o template atual de recuperação. O valor pode ser a chave permanente
-   * (primeiro acesso) ou o token temporário de redefinição por e-mail.
+   * Mantém a assinatura usada pelo fluxo da chave de primeiro acesso.
+   * O envio continua usando o template atual e o campo chave_recuperacao.
    */
   public boolean sendRecoveryKeyEmail(String email, String name, String recoveryKey) {
-    if (!isRecoveryConfigured()) return false;
+    return sendRecoveryKeyEmailWithDiagnostics(email, name, recoveryKey, shortDiagnosticId()).accepted();
+  }
+
+  /**
+   * Mesmo template EmailJS da chave de recuperação. O argumento recoveryKey recebe
+   * o token temporário no fluxo de redefinição por e-mail.
+   */
+  public DeliveryResult sendRecoveryKeyEmailWithDiagnostics(
+      String email, String name, String recoveryKey, String diagnosticId) {
     Map<String, String> params = new LinkedHashMap<>();
     params.put("to_email", clean(email));
     params.put("to_name", defaultName(name));
     params.put("chave_recuperacao", clean(recoveryKey));
-    return send(recoveryServiceId, recoveryTemplateId, params, "chave de recuperação");
+    return send(recoveryServiceId, recoveryTemplateId, params, "recuperação de senha",
+        diagnosticId, "EMAILJS_ENABLED", "EMAILJS_API_URL", "EMAILJS_PUBLIC_KEY",
+        "EMAILJS_PRIVATE_KEY", "EMAILJS_RECOVERY_SERVICE_ID", "EMAILJS_RECOVERY_TEMPLATE_ID");
   }
 
-  private synchronized boolean send(String serviceId, String templateId,
-                                    Map<String, String> templateParams, String purpose) {
+  private synchronized DeliveryResult send(String serviceId, String templateId,
+                                           Map<String, String> templateParams, String purpose,
+                                           String diagnosticId, String... requiredVariables) {
+    List<String> missing = new ArrayList<>();
+    if (!enabled) missing.add("EMAILJS_ENABLED");
+    if (apiUrl.isBlank()) missing.add("EMAILJS_API_URL");
+    if (publicKey.isBlank()) missing.add("EMAILJS_PUBLIC_KEY");
+    if (privateKey.isBlank()) missing.add("EMAILJS_PRIVATE_KEY");
+    if (serviceId == null || serviceId.isBlank()) {
+      missing.add(purpose.equals("verificação")
+          ? "EMAILJS_VERIFICATION_SERVICE_ID" : "EMAILJS_RECOVERY_SERVICE_ID");
+    }
+    if (templateId == null || templateId.isBlank()) {
+      missing.add(purpose.equals("verificação")
+          ? "EMAILJS_VERIFICATION_TEMPLATE_ID" : "EMAILJS_RECOVERY_TEMPLATE_ID");
+    }
+    if (!missing.isEmpty()) {
+      String names = String.join(", ", missing);
+      log.warn("[{}] EmailJS não configurado para {}. Variáveis ausentes ou desativadas: {}",
+          diagnosticId, purpose, names);
+      return new DeliveryResult(DeliveryStatus.NOT_CONFIGURED, null, names);
+    }
+
     try {
       waitForRateLimit();
       String payload = "{" +
@@ -109,21 +152,40 @@ public class EmailJsService {
       HttpResponse<String> response = httpClient.send(request,
           HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
       if (response.statusCode() >= 200 && response.statusCode() < 300) {
-        log.info("Solicitação de e-mail transacional aceita pelo EmailJS: {}", purpose);
-        return true;
+        log.info("[{}] EmailJS aceitou o envio de {} (HTTP {}).",
+            diagnosticId, purpose, response.statusCode());
+        return new DeliveryResult(DeliveryStatus.ACCEPTED, response.statusCode(), null);
       }
-      // Não registrar corpo da requisição, tokens, chaves ou dados pessoais no log.
-      log.warn("EmailJS recusou o envio de {} (HTTP {}).", purpose, response.statusCode());
-      return false;
+      String providerDetail = safeProviderDetail(response.body());
+      log.warn("[{}] EmailJS recusou {} (HTTP {}). Resposta do provedor: {}",
+          diagnosticId, purpose, response.statusCode(), providerDetail);
+      return new DeliveryResult(DeliveryStatus.REJECTED, response.statusCode(), null);
     } catch (InterruptedException exception) {
       Thread.currentThread().interrupt();
-      log.warn("Envio de {} ao EmailJS foi interrompido.", purpose);
-      return false;
-    } catch (IOException | IllegalArgumentException exception) {
-      log.warn("Não foi possível enviar {} pelo EmailJS ({}).",
-          purpose, exception.getClass().getSimpleName());
-      return false;
+      log.warn("[{}] Envio de {} ao EmailJS foi interrompido.", diagnosticId, purpose);
+      return new DeliveryResult(DeliveryStatus.INTERRUPTED, null, null);
+    } catch (IOException exception) {
+      log.warn("[{}] Falha de comunicação com EmailJS ao enviar {} ({}).",
+          diagnosticId, purpose, exception.getClass().getSimpleName());
+      return new DeliveryResult(DeliveryStatus.NETWORK_ERROR, null,
+          exception.getClass().getSimpleName());
+    } catch (IllegalArgumentException exception) {
+      log.warn("[{}] Configuração inválida ao enviar {} pelo EmailJS ({}).",
+          diagnosticId, purpose, exception.getClass().getSimpleName());
+      return new DeliveryResult(DeliveryStatus.INVALID_CONFIGURATION, null,
+          exception.getClass().getSimpleName());
     }
+  }
+
+  private static String safeProviderDetail(String body) {
+    if (body == null || body.isBlank()) return "resposta sem detalhes";
+    String compact = body.replaceAll("[\\r\\n\\t]+", " ").trim()
+        .replaceAll("(?i)[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", "[e-mail ocultado]");
+    return compact.substring(0, Math.min(compact.length(), 240));
+  }
+
+  private static String shortDiagnosticId() {
+    return UUID.randomUUID().toString().substring(0, 8).toUpperCase();
   }
 
   private void waitForRateLimit() throws InterruptedException {
