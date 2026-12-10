@@ -5,6 +5,9 @@ import jakarta.servlet.http.HttpSession;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -27,6 +30,8 @@ public class AuthPageController {
   private static final String RECOVERY_EMAIL_SENT = "jogaQuandoRecoveryEmailSent";
   private static final String RECOVERY_EMAIL_ATTEMPTED = "jogaQuandoRecoveryEmailAttempted";
   private static final String PASSWORD_RECOVERY_EMAIL = "jogaQuandoPasswordRecoveryEmail";
+  private static final String PASSWORD_RECOVERY_TOKEN_STEP = "jogaQuandoPasswordRecoveryTokenStep";
+  private static final Logger log = LoggerFactory.getLogger(AuthPageController.class);
   private final AuthService auth;
   private final PageSessionService pageSessions;
   private final PageViewSupport viewSupport;
@@ -201,36 +206,65 @@ public class AuthPageController {
 
   @GetMapping("/recuperar-senha")
   public String recovery(@RequestParam(name = "metodo", defaultValue = "chave") String metodo,
-                         @RequestParam(name = "etapa", defaultValue = "solicitar") String etapa,
                          HttpSession session, Model model) {
     boolean emailMethod = "email".equalsIgnoreCase(metodo);
     model.addAttribute("metodoRecuperacao", emailMethod ? "email" : "chave");
     Object requestedEmail = session.getAttribute(PASSWORD_RECOVERY_EMAIL);
-    boolean hasRequestedEmail = requestedEmail instanceof String value && !value.isBlank();
-    if (hasRequestedEmail) model.addAttribute("emailSolicitado", requestedEmail);
-    model.addAttribute("mostrarFormularioToken",
-        emailMethod && "token".equalsIgnoreCase(etapa) && hasRequestedEmail);
+    if (requestedEmail instanceof String value && !value.isBlank()) {
+      model.addAttribute("emailSolicitado", value);
+    }
+    boolean tokenStep = Boolean.TRUE.equals(session.getAttribute(PASSWORD_RECOVERY_TOKEN_STEP));
+    model.addAttribute("mostrarFormularioToken", emailMethod && tokenStep);
     return "auth/recuperar-senha";
   }
 
   @PostMapping("/recuperar-senha/email")
-  public String requestPasswordResetByEmail(@RequestParam String email,
+  public String requestPasswordResetByEmail(@RequestParam(required = false) String email,
                                             HttpSession session, RedirectAttributes redirect) {
+    String diagnosticId = UUID.randomUUID().toString().substring(0, 8).toUpperCase();
     session.setAttribute(PASSWORD_RECOVERY_EMAIL, email == null ? "" : email.trim());
+    session.removeAttribute(PASSWORD_RECOVERY_TOKEN_STEP);
+    log.info("[{}] Recebida requisição da página de recuperação por e-mail.", diagnosticId);
+
     try {
-      boolean sent = auth.requestPasswordResetByEmail(email);
-      if (sent) {
-        redirect.addFlashAttribute("mensagem",
-            "O serviço de e-mail aceitou o envio do token. Confira sua caixa de entrada e spam e informe o token no formulário abaixo.");
-      } else {
-        // Não revela se o endereço existe, está confirmado ou se o envio foi recusado.
-        redirect.addFlashAttribute("mensagem",
-            "Solicitação recebida. Se houver uma conta ativa com esse e-mail confirmado, o token será enviado. Confira sua caixa de entrada e spam; o campo para informar o token está abaixo.");
+      AuthService.RecoveryEmailRequestResult result =
+          auth.requestPasswordResetByEmailWithDiagnostics(email, diagnosticId);
+      switch (result.status()) {
+        case EMAIL_ACCEPTED -> {
+          session.setAttribute(PASSWORD_RECOVERY_TOKEN_STEP, true);
+          redirect.addFlashAttribute("mensagem",
+              "O EmailJS aceitou o envio do token (HTTP "
+                  + result.providerHttpStatus()
+                  + "). Isso confirma o recebimento da solicitação pelo provedor, não a entrega na caixa postal. "
+                  + "Confira entrada e spam. O formulário para informar o token está abaixo. Diagnóstico: "
+                  + diagnosticId + ".");
+        }
+        case ACCOUNT_NOT_ELIGIBLE -> redirect.addFlashAttribute("mensagem",
+            "Solicitação processada. Por segurança, não informamos se o endereço possui uma conta ativa e confirmada. "
+                + "Se a conta for elegível, o token será enviado. Diagnóstico: " + diagnosticId + ".");
+        case EMAIL_NOT_CONFIGURED -> redirect.addFlashAttribute("erro",
+            "O envio por e-mail não está configurado no servidor. Verifique no Render estas variáveis: "
+                + result.details() + ". Nenhum token foi enviado. Diagnóstico: " + diagnosticId + ".");
+        case EMAIL_PROVIDER_REJECTED -> redirect.addFlashAttribute("erro",
+            "O EmailJS recusou a solicitação (HTTP " + result.providerHttpStatus()
+                + "). Consulte os Render Logs usando o código de diagnóstico abaixo. Diagnóstico: "
+                + diagnosticId + ".");
+        case EMAIL_PROVIDER_UNAVAILABLE -> redirect.addFlashAttribute("erro",
+            "O servidor não conseguiu se comunicar com o EmailJS. Verifique a conexão e os Render Logs. Diagnóstico: "
+                + diagnosticId + ".");
+        case EMAIL_PROVIDER_INTERRUPTED -> redirect.addFlashAttribute("erro",
+            "O envio ao EmailJS foi interrompido pelo servidor. Consulte os Render Logs. Diagnóstico: "
+                + diagnosticId + ".");
+        case EMAIL_CONFIGURATION_INVALID -> redirect.addFlashAttribute("erro",
+            "A configuração do EmailJS contém um valor inválido. Confira os IDs, a URL e as chaves no Render. Diagnóstico: "
+                + diagnosticId + ".");
       }
     } catch (RuntimeException exception) {
-      redirect.addFlashAttribute("erro", message(exception));
+      log.error("[{}] Falha no fluxo de recuperação por e-mail. Tipo: {}",
+          diagnosticId, exception.getClass().getSimpleName(), exception);
+      redirect.addFlashAttribute("erro", message(exception) + " Diagnóstico: " + diagnosticId + ".");
     }
-    return "redirect:/recuperar-senha?metodo=email&etapa=token";
+    return "redirect:/recuperar-senha?metodo=email";
   }
 
   @PostMapping("/recuperar-senha/token")
@@ -244,6 +278,7 @@ public class AuthPageController {
       auth.resetWithToken(new AuthDtos.PasswordResetWithToken(
           email, token, novaSenha, confirmacaoSenha));
       session.removeAttribute(PASSWORD_RECOVERY_EMAIL);
+      session.removeAttribute(PASSWORD_RECOVERY_TOKEN_STEP);
       redirect.addFlashAttribute("mensagem", "Senha redefinida. Entre com sua nova senha.");
       return "redirect:/login";
     } catch (RuntimeException exception) {
@@ -261,6 +296,7 @@ public class AuthPageController {
     try {
       auth.reset(new AuthDtos.PasswordReset(email, chaveRecuperacao, novaSenha, confirmacaoSenha));
       session.removeAttribute(PASSWORD_RECOVERY_EMAIL);
+      session.removeAttribute(PASSWORD_RECOVERY_TOKEN_STEP);
       redirect.addFlashAttribute("mensagem", "Senha redefinida. Entre com sua nova senha.");
       return "redirect:/login";
     } catch (RuntimeException exception) {
