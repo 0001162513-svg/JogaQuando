@@ -120,7 +120,8 @@ public class UserRepository {
         "token='|' || split_part(token,'|',2) || '|' || split_part(token,'|',3), " +
         "tokenTipo='recuperacao_senha',tokenValidade=NULL " +
         "WHERE " + idColumn + "=? AND split_part(token,'|',1)=? " +
-        "AND tokenTipo='recuperacao_senha' AND tokenValidade>=NOW() AND estado='ativo'",
+        "AND tokenTipo='recuperacao_senha' AND tokenValidade>=NOW() " +
+        "AND estado='ativo' AND emailVerificado=TRUE",
         encrypted, id, token);
   }
 
