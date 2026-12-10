@@ -136,10 +136,7 @@ public class AuthService {
     if (r == null || r.novaSenha() == null || r.chaveRecuperacao() == null || r.chaveRecuperacao().isBlank()) {
       throw ApiException.badRequest("Informe o e-mail, a chave de recuperação e a nova senha.");
     }
-    validate(r.novaSenha());
-    if (!PasswordValidator.confirmationMatches(r.novaSenha(), r.confirmacaoSenha())) {
-      throw ApiException.badRequest("A confirmação da nova senha não corresponde.");
-    }
+    validatePasswordReset(r.novaSenha(), r.confirmacaoSenha());
     if (r.email() == null || r.email().isBlank()) throw ApiException.badRequest("Informe o e-mail cadastrado");
     String email = PersonalDataCryptoService.normalizeEmail(r.email());
     validateEmail(email);
@@ -155,6 +152,80 @@ public class AuthService {
       }
     }
     if (changed == 0) throw new ApiException(HttpStatus.BAD_REQUEST, "Chave de recuperação inválida");
+  }
+
+  /**
+   * Solicita um token de redefinição pelo e-mail principal da conta.
+   * Por segurança, só envia para contas Player/Responsável ativas e com e-mail confirmado.
+   * A resposta não deve revelar se o endereço existe.
+   */
+  public boolean requestPasswordResetByEmail(String requestedEmail) {
+    if (requestedEmail == null || requestedEmail.isBlank()) {
+      throw ApiException.badRequest("Informe o e-mail cadastrado.");
+    }
+    String email = PersonalDataCryptoService.normalizeEmail(requestedEmail);
+    validateEmail(email);
+
+    for (String table : new String[]{"Player", "ResponsavelJogo"}) {
+      String idColumn = idColumn(table);
+      for (Map<String,Object> row : users.findAll(table)) {
+        String savedEmail = PersonalDataCryptoService.normalizeEmail(
+            personalData.decrypt(string(mapValue(row, "email"))));
+        if (!email.equals(savedEmail)) continue;
+
+        if (!"ativo".equalsIgnoreCase(string(mapValue(row, "estado")))
+            || !truthy(mapValue(row, "emailVerificado"))) {
+          return false;
+        }
+
+        int id = ((Number) mapValue(row, idColumn)).intValue();
+        String resetToken = key();
+        users.issuePasswordRecoveryToken(table, idColumn, id, resetToken);
+
+        // Reutiliza o template/serviço de recuperação já configurado no EmailJS.
+        // O token ocupa o mesmo campo "chave_recuperacao" que o template já utiliza.
+        boolean sent = emailJs.sendRecoveryKeyEmail(
+            email, string(mapValue(row, "nome")), resetToken);
+        if (!sent) users.clearPasswordRecoveryToken(table, idColumn, id, resetToken);
+        return sent;
+      }
+    }
+    return false;
+  }
+
+  /** Redefine a senha com token enviado por e-mail; o UPDATE garante uso único e expiração. */
+  public void resetWithToken(AuthDtos.PasswordResetWithToken request) {
+    if (request == null || request.email() == null || request.email().isBlank()
+        || request.token() == null || request.token().isBlank()) {
+      throw ApiException.badRequest("Informe o e-mail e o token recebido.");
+    }
+    validatePasswordReset(request.novaSenha(), request.confirmacaoSenha());
+
+    String email = PersonalDataCryptoService.normalizeEmail(request.email());
+    validateEmail(email);
+    String token = request.token().trim();
+
+    for (String table : new String[]{"Player", "ResponsavelJogo"}) {
+      String idColumn = idColumn(table);
+      for (Map<String,Object> row : users.findAll(table)) {
+        String savedEmail = PersonalDataCryptoService.normalizeEmail(
+            personalData.decrypt(string(mapValue(row, "email"))));
+        if (!email.equals(savedEmail)) continue;
+
+        int id = ((Number) mapValue(row, idColumn)).intValue();
+        int changed = users.updatePasswordWithRecoveryToken(
+            table, idColumn, id, token, passwords.encrypt(request.novaSenha()));
+        if (changed > 0) return;
+      }
+    }
+    throw new ApiException(HttpStatus.BAD_REQUEST, "Token inválido, expirado ou já utilizado.");
+  }
+
+  private void validatePasswordReset(String newPassword, String confirmation) {
+    validate(newPassword);
+    if (!PasswordValidator.confirmationMatches(newPassword, confirmation)) {
+      throw ApiException.badRequest("A confirmação da nova senha não corresponde.");
+    }
   }
 
   public void verify(String token) {
@@ -260,6 +331,20 @@ public class AuthService {
       case "Administrador" -> "idAdministrador";
       default -> throw new IllegalArgumentException("Tabela de usuário inválida");
     };
+  }
+
+  private static Object mapValue(Map<String,Object> row, String key) {
+    if (row == null || key == null) return null;
+    if (row.containsKey(key)) return row.get(key);
+    for (Map.Entry<String,Object> entry : row.entrySet()) {
+      if (key.equalsIgnoreCase(entry.getKey())) return entry.getValue();
+    }
+    return null;
+  }
+
+  private static boolean truthy(Object value) {
+    return Boolean.TRUE.equals(value) || "1".equals(String.valueOf(value))
+        || "true".equalsIgnoreCase(String.valueOf(value));
   }
 
   private static String string(Object value) { return value == null ? null : value.toString(); }
