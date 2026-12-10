@@ -201,9 +201,13 @@ public class AuthService {
             personalData.decrypt(string(mapValue(row, "email"))));
         if (!email.equals(savedEmail)) continue;
 
-        if (!"ativo".equalsIgnoreCase(string(mapValue(row, "estado")))
-            || !truthy(mapValue(row, "emailVerificado"))) {
-          log.info("[{}] Solicitação encerrada sem envio: conta não elegível para recuperação.",
+        if (!"ativo".equalsIgnoreCase(string(mapValue(row, "estado")))) {
+          log.info("[{}] Solicitação encerrada sem envio: conta localizada, mas inativa.", diagnosticId);
+          return new RecoveryEmailRequestResult(
+              RecoveryEmailStatus.ACCOUNT_NOT_ELIGIBLE, diagnosticId, null, null);
+        }
+        if (!truthy(mapValue(row, "emailVerificado"))) {
+          log.info("[{}] Solicitação encerrada sem envio: conta localizada, mas o e-mail ainda não foi confirmado.",
               diagnosticId);
           return new RecoveryEmailRequestResult(
               RecoveryEmailStatus.ACCOUNT_NOT_ELIGIBLE, diagnosticId, null, null);
