@@ -247,10 +247,13 @@ public class AuthService {
           case INVALID_CONFIGURATION -> RecoveryEmailStatus.EMAIL_CONFIGURATION_INVALID;
         };
         if (delivery.accepted()) {
-          log.info("[{}] Fluxo concluído: EmailJS aceitou o pedido. Token temporário gerado e enviado pelo template existente.",
+          log.info("[{}] Fluxo concluído: EmailJS aceitou o pedido. Token temporário enviado pelo template existente.",
               diagnosticId);
         } else {
-          log.warn("[{}] O token foi registrado, mas o envio falhou na etapa EmailJS: {}.",
+          // O provedor recusou ou não recebeu o envio. Invalida o token para impedir
+          // que um token que não chegou ao usuário seja usado; o limite de tentativas fica preservado.
+          users.clearPasswordRecoveryTokenPreservingLimit(table, idColumn, id, resetToken);
+          log.warn("[{}] Envio não concluído na etapa EmailJS: {}. Token temporário invalidado; contador preservado.",
               diagnosticId, delivery.status());
         }
         return new RecoveryEmailRequestResult(
