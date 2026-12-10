@@ -3,6 +3,8 @@ package com.agendagamer.api.service;
 import java.time.LocalDate;
 import java.util.Map;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -19,7 +21,23 @@ import com.agendagamer.api.security.PasswordValidator;
 
 @Service
 public class AuthService {
+  private static final Logger log = LoggerFactory.getLogger(AuthService.class);
   private static final String[] USER_TABLES = {"Player", "ResponsavelJogo", "Administrador"};
+
+  public enum RecoveryEmailStatus {
+    EMAIL_ACCEPTED,
+    ACCOUNT_NOT_ELIGIBLE,
+    EMAIL_NOT_CONFIGURED,
+    EMAIL_PROVIDER_REJECTED,
+    EMAIL_PROVIDER_UNAVAILABLE,
+    EMAIL_PROVIDER_INTERRUPTED,
+    EMAIL_CONFIGURATION_INVALID
+  }
+
+  public record RecoveryEmailRequestResult(
+      RecoveryEmailStatus status, String diagnosticId, Integer providerHttpStatus, String details) {
+    public boolean emailAccepted() { return status == RecoveryEmailStatus.EMAIL_ACCEPTED; }
+  }
 
   private final UserRepository users;
   private final PasswordCryptoService passwords;
@@ -159,7 +177,17 @@ public class AuthService {
    * Por segurança, só envia para contas Player/Responsável ativas e com e-mail confirmado.
    * A resposta não deve revelar se o endereço existe.
    */
+  /**
+   * Compatibilidade com chamadas simples: true significa somente que o EmailJS aceitou o envio.
+   * Para a página, use a versão com diagnóstico, que diferencia cada etapa.
+   */
   public boolean requestPasswordResetByEmail(String requestedEmail) {
+    return requestPasswordResetByEmailWithDiagnostics(requestedEmail, diagnosticCode()).emailAccepted();
+  }
+
+  public RecoveryEmailRequestResult requestPasswordResetByEmailWithDiagnostics(
+      String requestedEmail, String diagnosticId) {
+    log.info("[{}] Iniciada solicitação de recuperação por e-mail.", diagnosticId);
     if (requestedEmail == null || requestedEmail.isBlank()) {
       throw ApiException.badRequest("Informe o e-mail cadastrado.");
     }
@@ -173,28 +201,78 @@ public class AuthService {
             personalData.decrypt(string(mapValue(row, "email"))));
         if (!email.equals(savedEmail)) continue;
 
-        if (!"ativo".equalsIgnoreCase(string(mapValue(row, "estado")))
-            || !truthy(mapValue(row, "emailVerificado"))) {
-          return false;
+        if (!"ativo".equalsIgnoreCase(string(mapValue(row, "estado")))) {
+          log.info("[{}] Solicitação encerrada sem envio: conta localizada, mas inativa.", diagnosticId);
+          return new RecoveryEmailRequestResult(
+              RecoveryEmailStatus.ACCOUNT_NOT_ELIGIBLE, diagnosticId, null, null);
+        }
+        if (!truthy(mapValue(row, "emailVerificado"))) {
+          log.info("[{}] Solicitação encerrada sem envio: conta localizada, mas o e-mail ainda não foi confirmado.",
+              diagnosticId);
+          return new RecoveryEmailRequestResult(
+              RecoveryEmailStatus.ACCOUNT_NOT_ELIGIBLE, diagnosticId, null, null);
+        }
+
+        // Verifica a configuração antes de gravar token ou consumir uma tentativa do limite.
+        var missingConfiguration = emailJs.recoveryConfigurationProblems();
+        if (!missingConfiguration.isEmpty()) {
+          String names = String.join(", ", missingConfiguration);
+          log.warn("[{}] Conta elegível, mas EmailJS não está configurado. Variáveis pendentes: {}",
+              diagnosticId, names);
+          return new RecoveryEmailRequestResult(
+              RecoveryEmailStatus.EMAIL_NOT_CONFIGURED, diagnosticId, null, names);
         }
 
         int id = ((Number) mapValue(row, idColumn)).intValue();
         String resetToken = key();
         int issued = users.issuePasswordRecoveryToken(table, idColumn, id, resetToken);
         if (issued < 0) {
+          log.warn("[{}] Solicitação bloqueada pelo limite de 3 pedidos em 8 horas.", diagnosticId);
           throw new ApiException(HttpStatus.TOO_MANY_REQUESTS,
               "Você atingiu o limite de 3 pedidos de recuperação em 8 horas. Tente novamente depois.");
         }
-        if (issued == 0) return false;
+        if (issued == 0) {
+          log.info("[{}] Solicitação encerrada: a conta deixou de ser elegível antes de registrar o token.",
+              diagnosticId);
+          return new RecoveryEmailRequestResult(
+              RecoveryEmailStatus.ACCOUNT_NOT_ELIGIBLE, diagnosticId, null, null);
+        }
 
-        // Reutiliza o template/serviço de recuperação já configurado no EmailJS.
-        // O token ocupa o mesmo campo "chave_recuperacao" que o template já utiliza.
-        // A tentativa é contabilizada mesmo se o provedor falhar, para respeitar o limite de envio.
-        return emailJs.sendRecoveryKeyEmail(
-            email, string(mapValue(row, "nome")), resetToken);
+        // Reutiliza o mesmo serviço e o mesmo template da chave de recuperação.
+        // O token temporário é enviado no parâmetro existente chave_recuperacao.
+        EmailJsService.DeliveryResult delivery = emailJs.sendRecoveryKeyEmailWithDiagnostics(
+            email, string(mapValue(row, "nome")), resetToken, diagnosticId);
+        RecoveryEmailStatus status = switch (delivery.status()) {
+          case ACCEPTED -> RecoveryEmailStatus.EMAIL_ACCEPTED;
+          case NOT_CONFIGURED -> RecoveryEmailStatus.EMAIL_NOT_CONFIGURED;
+          case REJECTED -> RecoveryEmailStatus.EMAIL_PROVIDER_REJECTED;
+          case NETWORK_ERROR -> RecoveryEmailStatus.EMAIL_PROVIDER_UNAVAILABLE;
+          case INTERRUPTED -> RecoveryEmailStatus.EMAIL_PROVIDER_INTERRUPTED;
+          case INVALID_CONFIGURATION -> RecoveryEmailStatus.EMAIL_CONFIGURATION_INVALID;
+        };
+        if (delivery.accepted()) {
+          log.info("[{}] Fluxo concluído: EmailJS aceitou o pedido. Token temporário enviado pelo template existente.",
+              diagnosticId);
+        } else {
+          // O provedor recusou ou não recebeu o envio. Invalida o token para impedir
+          // que um token que não chegou ao usuário seja usado; o limite de tentativas fica preservado.
+          users.clearPasswordRecoveryTokenPreservingLimit(table, idColumn, id, resetToken);
+          log.warn("[{}] Envio não concluído na etapa EmailJS: {}. Token temporário invalidado; contador preservado.",
+              diagnosticId, delivery.status());
+        }
+        return new RecoveryEmailRequestResult(
+            status, diagnosticId, delivery.httpStatus(), delivery.details());
       }
     }
-    return false;
+
+    // A resposta pública não revela se o endereço está cadastrado.
+    log.info("[{}] Solicitação encerrada sem envio: nenhum cadastro elegível correspondente.", diagnosticId);
+    return new RecoveryEmailRequestResult(
+        RecoveryEmailStatus.ACCOUNT_NOT_ELIGIBLE, diagnosticId, null, null);
+  }
+
+  private static String diagnosticCode() {
+    return UUID.randomUUID().toString().substring(0, 8).toUpperCase();
   }
 
   /** Redefine a senha com token enviado por e-mail; o UPDATE garante uso único e expiração. */

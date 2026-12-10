@@ -42,7 +42,10 @@ class AuthServicePasswordRecoveryTest {
     passwords = Mockito.mock(PasswordCryptoService.class);
     emailJs = Mockito.mock(EmailJsService.class);
     when(passwords.encrypt(anyString())).thenReturn("encrypted-new-password");
-    when(emailJs.sendRecoveryKeyEmail(anyString(), anyString(), anyString())).thenReturn(true);
+    when(emailJs.recoveryConfigurationProblems()).thenReturn(List.of());
+    when(emailJs.sendRecoveryKeyEmailWithDiagnostics(
+        anyString(), anyString(), anyString(), anyString())).thenReturn(
+            new EmailJsService.DeliveryResult(EmailJsService.DeliveryStatus.ACCEPTED, 200, null));
 
     StandardPBEStringEncryptor encryptor = new StandardPBEStringEncryptor();
     encryptor.setPassword("test-only-personal-data-key");
@@ -65,8 +68,8 @@ class AuthServicePasswordRecoveryTest {
 
     ArgumentCaptor<String> token = ArgumentCaptor.forClass(String.class);
     verify(users).issuePasswordRecoveryToken(eq("Player"), eq("idPlayer"), eq(17), token.capture());
-    verify(emailJs).sendRecoveryKeyEmail(
-        eq("player@example.com"), eq("Ana Beatriz Lima"), eq(token.getValue()));
+    verify(emailJs).sendRecoveryKeyEmailWithDiagnostics(
+        eq("player@example.com"), eq("Ana Beatriz Lima"), eq(token.getValue()), anyString());
     assertEquals(token.getValue(), UUID.fromString(token.getValue()).toString());
   }
 
@@ -76,7 +79,8 @@ class AuthServicePasswordRecoveryTest {
     assertFalse(auth.requestPasswordResetByEmail("pending@example.com"));
 
     verify(users, never()).issuePasswordRecoveryToken(anyString(), anyString(), org.mockito.ArgumentMatchers.anyInt(), anyString());
-    verify(emailJs, never()).sendRecoveryKeyEmail(anyString(), anyString(), anyString());
+    verify(emailJs, never()).sendRecoveryKeyEmailWithDiagnostics(
+        anyString(), anyString(), anyString(), anyString());
   }
 
   @Test void doesNotOfferEmailRecoveryForAdministratorAccounts() {
@@ -86,17 +90,60 @@ class AuthServicePasswordRecoveryTest {
     assertFalse(auth.requestPasswordResetByEmail("admin@example.com"));
 
     verify(users, never()).findAll("Administrador");
-    verify(emailJs, never()).sendRecoveryKeyEmail(anyString(), anyString(), anyString());
+    verify(emailJs, never()).sendRecoveryKeyEmailWithDiagnostics(
+        anyString(), anyString(), anyString(), anyString());
   }
 
   @Test void countsTheAttemptEvenWhenTheExistingEmailTemplateCannotSend() {
     players.add(user("idPlayer", 19, "player@example.com", true));
     when(users.issuePasswordRecoveryToken(eq("Player"), eq("idPlayer"), eq(19), anyString())).thenReturn(1);
-    when(emailJs.sendRecoveryKeyEmail(anyString(), anyString(), anyString())).thenReturn(false);
+    when(emailJs.sendRecoveryKeyEmailWithDiagnostics(
+        anyString(), anyString(), anyString(), anyString())).thenReturn(
+            new EmailJsService.DeliveryResult(EmailJsService.DeliveryStatus.REJECTED, 400, null));
 
     assertFalse(auth.requestPasswordResetByEmail("player@example.com"));
 
-    verify(users).issuePasswordRecoveryToken(eq("Player"), eq("idPlayer"), eq(19), anyString());
+    ArgumentCaptor<String> token = ArgumentCaptor.forClass(String.class);
+    verify(users).issuePasswordRecoveryToken(eq("Player"), eq("idPlayer"), eq(19), token.capture());
+    verify(users).clearPasswordRecoveryTokenPreservingLimit(
+        eq("Player"), eq("idPlayer"), eq(19), eq(token.getValue()));
+  }
+
+  @Test void reportsMissingEmailJsConfigurationWithoutConsumingAnAttempt() {
+    players.add(user("idPlayer", 24, "player@example.com", true));
+    when(emailJs.recoveryConfigurationProblems()).thenReturn(List.of("EMAILJS_ENABLED"));
+
+    AuthService.RecoveryEmailRequestResult result =
+        auth.requestPasswordResetByEmailWithDiagnostics("player@example.com", "TEST1234");
+
+    assertEquals(AuthService.RecoveryEmailStatus.EMAIL_NOT_CONFIGURED, result.status());
+    assertEquals("EMAILJS_ENABLED", result.details());
+    verify(users, never()).issuePasswordRecoveryToken(
+        anyString(), anyString(), org.mockito.ArgumentMatchers.anyInt(), anyString());
+    verify(emailJs, never()).sendRecoveryKeyEmailWithDiagnostics(
+        anyString(), anyString(), anyString(), anyString());
+  }
+
+  @Test void reportsTheEmailJsHttpFailureWithItsDiagnosticStatus() {
+    players.add(user("idPlayer", 25, "player@example.com", true));
+    when(users.issuePasswordRecoveryToken(eq("Player"), eq("idPlayer"), eq(25), anyString())).thenReturn(1);
+    when(emailJs.sendRecoveryKeyEmailWithDiagnostics(
+        anyString(), anyString(), anyString(), eq("ABC12345"))).thenReturn(
+            new EmailJsService.DeliveryResult(EmailJsService.DeliveryStatus.REJECTED, 400, null));
+
+    AuthService.RecoveryEmailRequestResult result =
+        auth.requestPasswordResetByEmailWithDiagnostics("player@example.com", "ABC12345");
+
+    assertEquals(AuthService.RecoveryEmailStatus.EMAIL_PROVIDER_REJECTED, result.status());
+    assertEquals(400, result.providerHttpStatus());
+    verify(users).clearPasswordRecoveryTokenPreservingLimit(
+        eq("Player"), eq("idPlayer"), eq(25), anyString());
+  }
+
+  @Test void rejectsMalformedEmailBeforeSearchingForAnAccount() {
+    assertThrows(ApiException.class,
+        () -> auth.requestPasswordResetByEmailWithDiagnostics("endereco-invalido", "TEST1234"));
+    verify(users, never()).findAll("Player");
   }
 
   @Test void blocksTheFourthRecoveryRequestWithinEightHours() {
@@ -107,7 +154,8 @@ class AuthServicePasswordRecoveryTest {
         () -> auth.requestPasswordResetByEmail("player@example.com"));
 
     assertEquals(HttpStatus.TOO_MANY_REQUESTS, error.getStatusCode());
-    verify(emailJs, never()).sendRecoveryKeyEmail(anyString(), anyString(), anyString());
+    verify(emailJs, never()).sendRecoveryKeyEmailWithDiagnostics(
+        anyString(), anyString(), anyString(), anyString());
   }
 
   @Test void resetsPasswordWithEmailTokenAndLeavesAdminOutsideTheFlow() {

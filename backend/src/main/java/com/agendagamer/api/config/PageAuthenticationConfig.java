@@ -50,6 +50,9 @@ public class PageAuthenticationConfig implements WebMvcConfigurer {
         || "/login".equals(path)
         || "/cadastro".equals(path)
         || "/verificar-email".equals(path)
-        || "/recuperar-senha".equals(path);
+        || "/recuperar-senha".equals(path)
+        // O pedido de token e a redefinição precisam funcionar sem sessão autenticada.
+        || "/recuperar-senha/email".equals(path)
+        || "/recuperar-senha/token".equals(path);
   }
 }
